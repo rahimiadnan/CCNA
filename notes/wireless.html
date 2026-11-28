@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wireless · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="wireless">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D1 D2 D5"></span> <span class="obj-id">1.11</span> <span class="obj-id">2.6</span> <span class="obj-id">2.7</span> <span class="obj-id">2.9</span> <span class="obj-id">5.9</span> <span class="obj-id">5.10</span> Wireless principles, architectures, connections, security and WLC GUI</p>
+          <h1>Wireless: principles, architectures, security &amp; WLC GUI</h1>
+          <p class="meta">
+            <span>📗 Revision note (light)</span>
+            <span>⏱ ~60 min read</span>
+            <span>Jeremy: Day 55–58 + lab</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-1.11">⬅ Objective 1.11 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>RF:</strong> 2.4 GHz has only 3 non-overlapping channels (1, 6, 11); 5 GHz has many. Wi-Fi is half duplex and uses CSMA/CA.</li>
+          <li><strong>Service sets:</strong> SSID = name, BSSID = AP radio MAC; several APs with one SSID = ESS (roaming).</li>
+          <li><strong>Architectures:</strong> autonomous, lightweight + WLC (CAPWAP UDP 5246/5247, split-MAC) or cloud (Meraki).</li>
+          <li><strong>Wiring:</strong> local-mode AP → access port; autonomous/FlexConnect AP → trunk; WLC → trunk, usually a LAG (= EtherChannel <code>mode on</code>).</li>
+          <li><strong>Security:</strong> WPA/TKIP → WPA2/CCMP → WPA3/GCMP + SAE + PMF. Personal = PSK/SAE, Enterprise = 802.1X + RADIUS.</li>
+          <li><strong>GUI:</strong> WLANs › Create New; General (SSID, interface = VLAN), Security (WPA2 + AES + PSK), QoS (Platinum…Bronze), Advanced.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Six objectives across three domains — more objectives than any other single topic.</td></tr>
+            <tr><td>Question types</td><td>Channel plans, architecture/AP-mode choice, port type for AP/WLC, WPA version facts, interpreting WLC GUI screenshots.</td></tr>
+            <tr><td>Goal</td><td>Recognise every WLC GUI field and answer "which mode/port/protocol" questions instantly.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>Ethernet over radio: APs connect wireless clients to the wired network, usually controlled by a WLC.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>Mobility. But radio is shared and anyone nearby can listen, so channels must be planned and traffic encrypted.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>Clients join an SSID, authenticate (PSK or 802.1X), then exchange encrypted frames with the AP, which bridges them to a VLAN directly or through the WLC.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of radio stations and a chain of mamak restaurants.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>Wireless term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>Radio station frequencies (Hitz, Era, Sinar) far enough apart not to mix</td><td>Channels 1, 6, 11</td><td>Stations too close together interfere.</td></tr>
+            <tr><td>Restaurant name on the signboard ("Mamak Bistro")</td><td>SSID</td><td>Many branches can share one name.</td></tr>
+            <tr><td>Each branch's own address</td><td>BSSID</td><td>Unique per branch (AP radio).</td></tr>
+            <tr><td>Walking from one branch to another, same loyalty card</td><td>ESS roaming</td><td>Same name, different branch, no new sign-up.</td></tr>
+            <tr><td>Independent shop owner who runs everything himself</td><td>Autonomous AP</td><td>Configured one by one.</td></tr>
+            <tr><td>Franchise HQ that sets menus and prices for every branch</td><td>WLC + lightweight APs</td><td>Central control; branches just cook and serve.</td></tr>
+            <tr><td>Branch that keeps cooking if HQ's phone line is down</td><td>FlexConnect</td><td>Local switching survives a WAN outage.</td></tr>
+            <tr><td>Home Wi-Fi password vs company staff login</td><td>Personal (PSK) vs Enterprise (802.1X)</td><td>One shared secret vs per-user credentials.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3>1. RF and standards (1.11)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Standard</th><th>Name</th><th>Band</th><th>Max data rate (theory)</th></tr></thead>
+          <tbody>
+            <tr><td>802.11b</td><td>—</td><td>2.4 GHz</td><td>11 Mbps</td></tr>
+            <tr><td>802.11a</td><td>—</td><td>5 GHz</td><td>54 Mbps</td></tr>
+            <tr><td>802.11g</td><td>—</td><td>2.4 GHz</td><td>54 Mbps</td></tr>
+            <tr><td>802.11n</td><td>Wi-Fi 4</td><td>2.4 / 5 GHz</td><td>600 Mbps</td></tr>
+            <tr><td>802.11ac</td><td>Wi-Fi 5</td><td>5 GHz</td><td>~6.9 Gbps</td></tr>
+            <tr><td>802.11ax</td><td>Wi-Fi 6 / 6E</td><td>2.4 / 5 / 6 GHz (6E)</td><td>~9.6 Gbps</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>RF term</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>Frequency / wavelength</td><td>Cycles per second (Hz); higher frequency = shorter wavelength = less range and wall penetration.</td></tr>
+            <tr><td>Amplitude</td><td>Signal strength. Received strength = RSSI (dBm, e.g. −65 dBm is good).</td></tr>
+            <tr><td>SNR</td><td>Signal minus noise floor in dB; higher is better.</td></tr>
+            <tr><td>Absorption, reflection, refraction, diffraction, scattering</td><td>How walls, metal, glass, water and obstacles change the signal.</td></tr>
+            <tr><td>CSMA/CA</td><td>Listen, wait a random backoff, send, wait for an ACK. Half duplex.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Service set</th><th>What it is</th></tr></thead>
+          <tbody>
+            <tr><td>IBSS</td><td>Ad hoc: clients talk directly, no AP.</td></tr>
+            <tr id="term-ssid"><td>BSS</td><td>One AP + its clients. Identified by the BSSID (AP radio MAC); the network name is the SSID.</td></tr>
+            <tr><td>ESS</td><td>Several BSSs with the same SSID, linked by the wired distribution system (DS), so clients roam.</td></tr>
+            <tr><td>MBSS</td><td>Mesh: APs link to each other wirelessly; only the root AP is wired.</td></tr>
+            <tr><td>Workgroup bridge / repeater / outdoor bridge</td><td>Other AP roles: give a wired device Wi-Fi, extend coverage, link two buildings.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>2. Architectures and AP modes (2.6)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Architecture</th><th>Management</th><th>Client data path</th></tr></thead>
+          <tbody>
+            <tr><td>Autonomous</td><td>Each AP alone (CLI/GUI)</td><td>AP → its trunk port → VLANs</td></tr>
+            <tr id="term-wlc"><td>Lightweight + WLC (split-MAC)</td><td>WLC</td><td>AP → <span id="term-capwap">CAPWAP</span> tunnel → WLC → VLANs (or local in FlexConnect)</td></tr>
+            <tr><td>Cloud-based (Meraki)</td><td>Cloud dashboard</td><td>Local: AP → switch. Only management goes to the cloud</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>WLC deployment</th><th>Where the WLC runs</th><th>Typical size</th></tr></thead>
+          <tbody>
+            <tr><td>Unified</td><td>Dedicated hardware appliance</td><td>Large (thousands of APs)</td></tr>
+            <tr><td>Cloud</td><td>VM in a data centre / private cloud</td><td>Medium–large</td></tr>
+            <tr><td>Embedded</td><td>Inside a Catalyst switch</td><td>Small–medium</td></tr>
+            <tr><td>Mobility Express (EWC)</td><td>Inside an AP</td><td>Small sites</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>AP mode</th><th>Serves clients?</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td>Local (default)</td><td>Yes</td><td>Normal operation; tunnels traffic to the WLC, scans other channels in idle time</td></tr>
+            <tr><td>FlexConnect</td><td>Yes</td><td>Local switching at branches; keeps working if the WLC is unreachable</td></tr>
+            <tr><td>Bridge / mesh, Flex+Bridge</td><td>Yes</td><td>Wireless links between APs</td></tr>
+            <tr><td>Monitor</td><td>No</td><td>Listens on all channels: rogue detection, IDS, location</td></tr>
+            <tr><td>Sniffer</td><td>No</td><td>Captures 802.11 frames and sends them to a PC running Wireshark</td></tr>
+            <tr><td>Rogue detector</td><td>No</td><td>Listens on the WIRED side for rogue-AP client MACs</td></tr>
+            <tr><td>SE-Connect</td><td>No</td><td>RF spectrum analysis (finds non-Wi-Fi interference)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>3. Physical connections (2.7)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Device</th><th>Switch port</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td>Lightweight AP, local mode</td><td>Access (management VLAN) + PortFast</td><td>Client VLANs ride inside CAPWAP to the WLC</td></tr>
+            <tr><td>Autonomous AP</td><td>Trunk</td><td>The AP maps each SSID to a VLAN itself</td></tr>
+            <tr><td>FlexConnect AP with local switching</td><td>Trunk (native = AP mgmt VLAN)</td><td>Client traffic goes straight into VLANs at the branch</td></tr>
+            <tr><td>WLC distribution ports</td><td>Trunk, bundled as a LAG</td><td>Carries management + all WLAN VLANs</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>WLC port (physical)</th><th>Use</th><th>WLC interface (logical)</th><th>Use</th></tr></thead>
+          <tbody>
+            <tr><td>Service port</td><td>Out-of-band management</td><td>Management</td><td>GUI/SSH, CAPWAP to APs</td></tr>
+            <tr><td>Distribution system port</td><td>Client + CAPWAP traffic (trunk / LAG)</td><td>Dynamic</td><td>Maps a WLAN to a VLAN</td></tr>
+            <tr><td>Console</td><td>Serial CLI</td><td>Virtual</td><td>Fake address (e.g. 192.0.2.1) for DHCP relay and web auth</td></tr>
+            <tr><td>Redundancy port</td><td>HA link to a standby WLC</td><td>Service-port / redundancy mgmt</td><td>Bound to those ports</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>4. Wireless security (5.9)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Version</th><th>Encryption / integrity</th><th>Personal</th><th>Enterprise</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>WEP</td><td>RC4</td><td>Static key</td><td>—</td><td>Broken; never use</td></tr>
+            <tr><td>WPA</td><td>TKIP (RC4 + MIC)</td><td>PSK</td><td>802.1X</td><td>Stop-gap for WEP hardware</td></tr>
+            <tr id="term-wpa2"><td>WPA2</td><td>CCMP (AES-CCM)</td><td>PSK</td><td>802.1X</td><td>Still the common baseline</td></tr>
+            <tr id="term-wpa3"><td>WPA3</td><td>GCMP (AES-GCM)</td><td>SAE</td><td>802.1X (+ 192-bit mode)</td><td>PMF required, forward secrecy</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>802.1X role</th><th>Device</th><th>EAP methods (examples)</th></tr></thead>
+          <tbody>
+            <tr><td>Supplicant</td><td>Client</td><td rowspan="3">LEAP (old, weak) · EAP-FAST (PAC) · PEAP (server certificate only) · EAP-TLS (certificates on both sides, strongest)</td></tr>
+            <tr><td>Authenticator</td><td>AP / WLC</td></tr>
+            <tr><td>Authentication server</td><td>RADIUS (e.g. Cisco ISE)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="cli">Switch CLI for APs and the WLC</h2>
+        <p>Topology: SW1 G1/0/10 → lightweight AP (local mode, mgmt VLAN 10). G1/0/1–2 → WLC LAG carrying VLANs 10 (mgmt), 100 (STAFF) and 200 (GUEST).</p>
+        <div class="cli-block" data-title="SW1">
+<pre>SW1(config)# interface g1/0/10
+SW1(config-if)# description Lightweight AP (local mode)
+SW1(config-if)# switchport mode access
+SW1(config-if)# switchport access vlan 10
+SW1(config-if)# spanning-tree portfast
+SW1(config-if)# interface range g1/0/1 - 2
+SW1(config-if-range)# description WLC LAG
+SW1(config-if-range)# switchport mode trunk
+SW1(config-if-range)# switchport trunk allowed vlan 10,100,200
+SW1(config-if-range)# channel-group 1 mode on</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h2 id="gui">WLC GUI: WPA2-PSK WLAN (2.9, 5.10)</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Step</th><th>GUI path</th><th>Fields</th></tr></thead>
+          <tbody>
+            <tr><td>1. Map a VLAN</td><td>Controller › Interfaces › New</td><td>Interface name (e.g. staff-vlan100), VLAN ID 100, then port, IP, mask, gateway, DHCP server → this is the <strong>dynamic interface</strong></td></tr>
+            <tr><td>2. Create the WLAN</td><td>WLANs › Create New › Go</td><td>Type WLAN, Profile Name, SSID, ID</td></tr>
+            <tr><td>3. General tab</td><td>WLANs › Edit › General</td><td>Status Enabled, Interface/Interface Group = staff-vlan100, Broadcast SSID</td></tr>
+            <tr><td>4. Security › Layer 2</td><td>WLANs › Edit › Security</td><td>Layer 2 Security WPA+WPA2 · WPA2 Policy ✓ · Encryption AES ✓ · Auth Key Mgmt <strong>PSK</strong> · PSK Format ASCII · key (8–63 chars)</td></tr>
+            <tr><td>5. QoS tab</td><td>WLANs › Edit › QoS</td><td>Platinum (voice) / Gold (video) / Silver (default) / Bronze (background)</td></tr>
+            <tr><td>6. Advanced tab</td><td>WLANs › Edit › Advanced</td><td>Allow AAA Override, session timeout, client exclusion, DHCP Addr. Assignment required, FlexConnect local switching</td></tr>
+            <tr><td>7. Apply and verify</td><td>Apply; Monitor › Clients</td><td>Client shows SSID, AP, VLAN/interface, IP and "Associated"</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>Main menu tabs of the classic WLC GUI: Monitor · WLANs · Controller · Wireless · Security · Management · Commands · Help · Feedback. RADIUS servers are under Security › AAA › RADIUS.</p></div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) 2.4 GHz channel centres are 5 MHz apart, and channel 1 is at 2412 MHz. What is the centre frequency of channel 6 (in MHz)?</p>
+          <div class="calc-field"><label for="c1">MHz</label><input id="c1" type="text" data-answer="2437"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1 — count up: 2412 + (6 − 1) × 5 = 2412 + 25 = <strong>2437</strong>.</li>
+              <li>Method 2 — formula: centre = 2407 + 5 × channel = 2407 + 30 = <strong>2437</strong> ✓. (Channel 11 = 2462; 1 → 6 → 11 are 25 MHz apart, more than the ~22 MHz width, so they don't overlap.)</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) Wavelength = speed of light ÷ frequency (3 × 10<sup>8</sup> m/s). What is the wavelength of a 2.4 GHz signal, in cm?</p>
+          <div class="calc-field"><label for="c2">cm</label><input id="c2" type="text" data-answer="12.5"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: 3 × 10<sup>8</sup> ÷ 2.4 × 10<sup>9</sup> = 0.125 m = <strong>12.5 cm</strong>.</li>
+              <li>Method 2 — compare with 5 GHz (3 × 10<sup>8</sup> ÷ 5 × 10<sup>9</sup> = 6 cm): wavelength scales inversely, 6 × 5 ÷ 2.4 = <strong>12.5 cm</strong> ✓. Longer waves = better range through walls.</li>
+            </ol>
+          </details>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>Trunk port for every AP</td><td>Local-mode lightweight APs use an access port.</td></tr>
+            <tr><td>LACP for the WLC LAG</td><td>Static <code>mode on</code> only.</td></tr>
+            <tr><td>CAPWAP over TCP</td><td>UDP 5246 (control) and 5247 (data).</td></tr>
+            <tr><td>Monitor mode "monitors clients it serves"</td><td>Monitor, sniffer, rogue detector and SE-Connect serve no clients.</td></tr>
+            <tr><td>WPA2 uses TKIP</td><td>WPA2 = CCMP/AES; TKIP is WPA.</td></tr>
+            <tr><td>802.1X selected for a "password" WLAN</td><td>Personal mode needs PSK; 802.1X needs a RADIUS server.</td></tr>
+            <tr><td>Port vs interface on a WLC</td><td>Ports are physical; interfaces are logical (management, dynamic, virtual).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>2.4 GHz: 1, 6, 11. b/g = 2.4, a/ac = 5, n = both, ax = 2.4/5/6.</li>
+          <li>SSID = name, BSSID = AP MAC, ESS = same SSID on many APs.</li>
+          <li>WLC + CAPWAP (UDP 5246/5247); FlexConnect survives WAN loss; only local/Flex/bridge serve clients.</li>
+          <li>Local-mode AP = access port; autonomous/Flex local switching/WLC = trunk; WLC LAG = <code>mode on</code>.</li>
+          <li>TKIP → CCMP → GCMP; PSK vs 802.1X; WPA3 = SAE + PMF.</li>
+          <li>GUI: dynamic interface → WLAN (General, Security, QoS, Advanced).</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain how a laptop's traffic gets from the air to VLAN 100 with a lightweight AP in local mode</strong> before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>The laptop associates with the SSID STAFF on the AP and, after the WPA2 handshake, sends AES-encrypted 802.11 frames. The AP decrypts them and wraps the client traffic in a CAPWAP data tunnel (UDP 5247) to the WLC, travelling over the AP's access port in its management VLAN. The WLC maps the WLAN to its dynamic interface for VLAN 100 and sends the traffic out its trunk/LAG to the switch tagged as VLAN 100, from where it is routed like any wired traffic.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <div data-render="videos" data-objectives="1.11 2.6 2.7 2.9 5.9 5.10"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jump straight to Jeremy's own quiz chapters:</p>
+        <div data-render="video-quizzes" data-objectives="1.11 2.6 2.7 2.9 5.9 5.10"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th colspan="2">Wireless in 30 seconds</th></tr></thead>
+          <tbody>
+            <tr><td>RF</td><td>2.4 GHz: 1/6/11 · 5 GHz: many · CSMA/CA · half duplex</td></tr>
+            <tr><td>Standards</td><td>b, g = 2.4 · a, ac = 5 · n = 2.4/5 · ax = 2.4/5/6</td></tr>
+            <tr><td>Service sets</td><td>IBSS · BSS (BSSID) · ESS (same SSID, roaming) · MBSS</td></tr>
+            <tr><td>Architecture</td><td>Autonomous · WLC + CAPWAP 5246/5247 · cloud (Meraki)</td></tr>
+            <tr><td>AP modes</td><td>Serve clients: local, FlexConnect, bridge · Not: monitor, sniffer, rogue detector, SE-Connect</td></tr>
+            <tr><td>Ports</td><td>Local AP = access · autonomous/Flex = trunk · WLC = trunk LAG <code>mode on</code></td></tr>
+            <tr><td>Security</td><td>WPA TKIP · WPA2 CCMP · WPA3 GCMP + SAE + PMF · 802.1X: supplicant / authenticator / RADIUS</td></tr>
+            <tr><td>GUI</td><td>Controller › Interfaces (dynamic) · WLANs › Create New · Security L2 WPA2 + AES + PSK · QoS Pt/Au/Ag/Cu</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-2.2">2.2 Trunks</a></td><td>WLC and autonomous AP uplinks</td></tr>
+            <tr><td><a href="../index.html#obj-2.4">2.4 EtherChannel</a></td><td>WLC LAG = static EtherChannel</td></tr>
+            <tr><td><a href="../index.html#obj-5.8">5.8 AAA</a></td><td>RADIUS for WPA2/3-Enterprise</td></tr>
+            <tr><td><a href="../index.html#obj-4.7">4.7 QoS</a></td><td>WLC QoS profiles map to DSCP/CoS markings</td></tr>
+            <tr><td><a href="../index.html#obj-4.3">4.3 DHCP</a></td><td>Clients get addresses in the WLAN's VLAN</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <div data-render="practice-log" data-objectives="1.11 2.6 2.7 2.9 5.9 5.10"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

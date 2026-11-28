@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IPv4 addressing &amp; subnetting · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="ipv4">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D1"></span> <span class="obj-id">1.6</span> <span class="obj-id">1.7</span> IPv4 addressing, subnetting and private addressing</p>
+          <h1>IPv4 addressing &amp; subnetting (VLSM)</h1>
+          <p class="meta">
+            <span>📗 Revision note (light)</span>
+            <span>⏱ ~40 min read + calculations</span>
+            <span>Jeremy: Day 7–8, 13–15 + labs</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-1.6">⬅ Objective 1.6 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>An IPv4 address is 32 bits</strong> in 4 octets. The prefix (/24) says how many bits are the network part; the rest are host bits.</li>
+          <li><strong>Block size = 256 − the interesting mask octet.</strong> Subnets start at multiples of it. Network = first address, broadcast = last, usable = between.</li>
+          <li><strong>Hosts = 2<sup>h</sup> − 2; subnets = 2<sup>s</sup>.</strong> /31 is the exception: 2 usable on point-to-point links.</li>
+          <li><strong>VLSM:</strong> give each LAN the smallest block that fits, largest requirement first.</li>
+          <li><strong>Private ranges:</strong> 10/8, 172.16/12, 192.168/16 — not routed on the Internet (NAT needed).</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Subnetting appears everywhere: ACL wildcards, OSPF network commands, static routes, DHCP pools. Speed matters on the timed exam.</td></tr>
+            <tr><td>Question types</td><td>Find the network/broadcast/range, pick a valid host, choose a mask for N hosts, VLSM plans, private vs public.</td></tr>
+            <tr><td>Goal</td><td>Answer any /x question in under 30 seconds without writing binary.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>Splitting an address into "which network" and "which host on that network", then cutting big networks into smaller subnets.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>Routers forward by network. Smaller subnets waste fewer addresses and keep broadcasts small.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>The mask's 1-bits mark the network part. Borrowing host bits makes more, smaller subnets.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of a condo: Residensi Damai, Block A, unit 12-05.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>IPv4 term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>Condo name + block</td><td>Network part</td><td>Everyone in the block shares it.</td></tr>
+            <tr><td>Unit number</td><td>Host part</td><td>Unique inside the block.</td></tr>
+            <tr><td>The block's guardhouse (not a home)</td><td>Network address</td><td>Identifies the block; nobody lives there.</td></tr>
+            <tr><td>The block's PA system that reaches every unit</td><td>Broadcast address</td><td>One message to everyone in the block.</td></tr>
+            <tr><td>Splitting one big block into smaller wings of equal size</td><td>Subnetting</td><td>More, smaller groups.</td></tr>
+            <tr><td>Wings of different sizes for families and studios</td><td>VLSM</td><td>Each group gets only the space it needs.</td></tr>
+            <tr><td>Internal intercom numbers that don't work outside the condo</td><td>Private addresses</td><td>Used inside; the gate (NAT) translates for the outside.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3>1. Prefix, mask and block size</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Prefix</th><th>Mask</th><th>Block (interesting octet)</th><th>Usable hosts</th></tr></thead>
+          <tbody>
+            <tr><td>/8</td><td>255.0.0.0</td><td>1st octet</td><td>16,777,214</td></tr>
+            <tr><td>/16</td><td>255.255.0.0</td><td>2nd octet</td><td>65,534</td></tr>
+            <tr><td>/20</td><td>255.255.240.0</td><td>16 (3rd octet)</td><td>4,094</td></tr>
+            <tr><td>/22</td><td>255.255.252.0</td><td>4 (3rd octet)</td><td>1,022</td></tr>
+            <tr><td>/23</td><td>255.255.254.0</td><td>2 (3rd octet)</td><td>510</td></tr>
+            <tr><td>/24</td><td>255.255.255.0</td><td>1 (3rd octet)</td><td>254</td></tr>
+            <tr><td>/25</td><td>255.255.255.128</td><td>128</td><td>126</td></tr>
+            <tr><td>/26</td><td>255.255.255.192</td><td>64</td><td>62</td></tr>
+            <tr><td>/27</td><td>255.255.255.224</td><td>32</td><td>30</td></tr>
+            <tr><td>/28</td><td>255.255.255.240</td><td>16</td><td>14</td></tr>
+            <tr><td>/29</td><td>255.255.255.248</td><td>8</td><td>6</td></tr>
+            <tr><td>/30</td><td>255.255.255.252</td><td>4</td><td>2</td></tr>
+            <tr><td>/31</td><td>255.255.255.254</td><td>2</td><td>2 (point-to-point, RFC 3021)</td></tr>
+            <tr><td>/32</td><td>255.255.255.255</td><td>1</td><td>1 (host route / loopback)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>2. The 4-step method for any address</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Step</th><th>Do</th><th>Example 172.16.45.200/20</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>Find the interesting octet (where the mask is not 0 or 255)</td><td>/20 → 255.255.<strong>240</strong>.0 → 3rd octet</td></tr>
+            <tr><td>2</td><td>Block size = 256 − mask octet</td><td>256 − 240 = 16</td></tr>
+            <tr><td>3</td><td>Network = highest multiple of the block ≤ the address octet; later octets = 0</td><td>45 → 32 → 172.16.32.0</td></tr>
+            <tr><td>4</td><td>Broadcast = next network − 1; later octets = 255</td><td>48 − 1 = 47 → 172.16.47.255</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>3. Private and special addresses (objective 1.7)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Range</th><th>Use</th></tr></thead>
+          <tbody>
+            <tr><td>10.0.0.0/8</td><td>Private (RFC 1918)</td></tr>
+            <tr><td>172.16.0.0/12 (172.16.0.0–172.31.255.255)</td><td>Private (RFC 1918)</td></tr>
+            <tr><td>192.168.0.0/16</td><td>Private (RFC 1918)</td></tr>
+            <tr><td>127.0.0.0/8</td><td>Loopback (127.0.0.1 = this host)</td></tr>
+            <tr><td>169.254.0.0/16</td><td>APIPA / link-local — host could not reach DHCP</td></tr>
+            <tr><td>224.0.0.0/4</td><td>Multicast (old class D)</td></tr>
+            <tr><td>240.0.0.0/4</td><td>Reserved (old class E)</td></tr>
+            <tr><td>255.255.255.255</td><td>Limited broadcast</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Old class</th><th>First octet</th><th>Default prefix</th></tr></thead>
+          <tbody>
+            <tr><td>A</td><td>1–126 (127 = loopback)</td><td>/8</td></tr>
+            <tr><td>B</td><td>128–191</td><td>/16</td></tr>
+            <tr><td>C</td><td>192–223</td><td>/24</td></tr>
+            <tr><td>D</td><td>224–239</td><td>Multicast</td></tr>
+            <tr><td>E</td><td>240–255</td><td>Reserved</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <div class="cli-block" data-title="R1">
+<pre>R1(config)# interface g0/0
+R1(config-if)# ip address 192.168.1.1 255.255.255.0
+R1(config-if)# no shutdown
+R1(config-if)# end
+R1# show ip interface brief
+Interface              IP-Address      OK? Method Status                Protocol
+GigabitEthernet0/0     192.168.1.1     YES manual up                    up
+GigabitEthernet0/1     unassigned      YES unset  administratively down down</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+        <div class="box-tip"><p><code>show ip interface brief</code> does NOT show the mask. Use <code>show ip interface g0/0</code> ("Internet address is 192.168.1.1/24") or the running-config.</p></div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) Host 192.168.1.130/26. Network ID, broadcast, first and last usable?</p>
+          <div class="calc-field"><label for="c1a">Network</label><input id="c1a" type="text" data-answer="192.168.1.128"></div>
+          <div class="calc-field"><label for="c1b">Broadcast</label><input id="c1b" type="text" data-answer="192.168.1.191"></div>
+          <div class="calc-field"><label for="c1c">First usable</label><input id="c1c" type="text" data-answer="192.168.1.129"></div>
+          <div class="calc-field"><label for="c1d">Last usable</label><input id="c1d" type="text" data-answer="192.168.1.190"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution (binary walkthrough)</summary>
+            <div class="binary-walk" data-ip="192.168.1.130" data-prefix="26" data-tasks="network broadcast"></div>
+            <p>First usable = network + 1 = .129. Last usable = broadcast − 1 = .190.</p>
+            <table class="subnet-map" data-base="192.168.1.0/24" data-new-prefix="26" data-highlight="192.168.1.130"></table>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) 172.20.0.0/16 is split into /22 subnets. How many subnets, and how many usable hosts in each?</p>
+          <div class="calc-field"><label for="c2a">Subnets</label><input id="c2a" type="text" data-answer="64"></div>
+          <div class="calc-field"><label for="c2b">Hosts per subnet</label><input id="c2b" type="text" data-answer="1022|1,022"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <div class="table-wrap"><table class="compare-table">
+              <thead><tr><th>Method</th><th>Subnets</th><th>Hosts</th></tr></thead>
+              <tbody>
+                <tr><td>1 — formulas</td><td>Borrowed 22 − 16 = 6 → 2<sup>6</sup> = <strong>64</strong></td><td>Host bits 32 − 22 = 10 → 2<sup>10</sup> − 2 = <strong>1022</strong></td></tr>
+                <tr><td>2 — block size</td><td>/22 → 255.255.252.0 → block 4 in octet 3 → 256 ÷ 4 = 64</td><td>4 × 256 = 1024 addresses − 2 = 1022</td></tr>
+              </tbody>
+            </table></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">3) A LAN needs 500 hosts. What is the longest prefix (smallest subnet) that fits?</p>
+          <div class="calc-field"><label for="c3">Prefix</label><input id="c3" type="text" data-answer="/23|23"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: smallest h with 2<sup>h</sup> − 2 ≥ 500 → 2<sup>8</sup> − 2 = 254 (too small), 2<sup>9</sup> − 2 = 510 ✓ → h = 9 → prefix 32 − 9 = <strong>/23</strong>.</li>
+              <li>Method 2: the host table: /24 = 254 (no), /23 = 510 (yes) ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">4) VLSM. From 192.168.10.0/24 assign (largest first, starting at .0): LAN A 100 hosts, LAN B 50 hosts, LAN C 25 hosts, WAN link 2 hosts (/30). What is the network address of the WAN link?</p>
+          <div class="calc-field"><label for="c4">WAN network</label><input id="c4" type="text" data-answer="192.168.10.224"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <div class="table-wrap"><table class="subnet-map">
+              <thead><tr><th>LAN</th><th>Need</th><th>Prefix (hosts)</th><th>Network</th><th>Usable</th><th>Broadcast</th></tr></thead>
+              <tbody>
+                <tr><td>A</td><td>100</td><td>/25 (126)</td><td class="col-net">192.168.10.0</td><td class="col-first">.1 – .126</td><td class="col-bcast">.127</td></tr>
+                <tr><td>B</td><td>50</td><td>/26 (62)</td><td class="col-net">192.168.10.128</td><td class="col-first">.129 – .190</td><td class="col-bcast">.191</td></tr>
+                <tr><td>C</td><td>25</td><td>/27 (30)</td><td class="col-net">192.168.10.192</td><td class="col-first">.193 – .222</td><td class="col-bcast">.223</td></tr>
+                <tr><td>WAN</td><td>2</td><td>/30 (2)</td><td class="col-net">192.168.10.224</td><td class="col-first">.225 – .226</td><td class="col-bcast">.227</td></tr>
+              </tbody>
+            </table></div>
+            <p>Check: every network is a multiple of its block size (0 ÷ 128, 128 ÷ 64, 192 ÷ 32, 224 ÷ 4 are all whole numbers) ✓. Free space left: .228 – .255.</p>
+          </details>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>Assigning the network or broadcast address to a host</td><td>First and last addresses of a subnet are reserved (except /31).</td></tr>
+            <tr><td>Using −2 for subnets</td><td>Subnets = 2<sup>s</sup>; only hosts subtract 2.</td></tr>
+            <tr><td>172.32.x.x is private</td><td>Only 172.16–172.31.</td></tr>
+            <tr><td>A gateway in another subnet</td><td>The PC's gateway must be inside the PC's own subnet.</td></tr>
+            <tr><td>VLSM starting with the smallest LAN</td><td>Largest first, or the big blocks will not align.</td></tr>
+            <tr><td>Mask from <code>show ip interface brief</code></td><td>It is not shown there.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>Block size = 256 − mask octet; networks are multiples of it.</li>
+          <li>Hosts 2<sup>h</sup> − 2; subnets 2<sup>s</sup>; /31 = 2 usable on point-to-point.</li>
+          <li>VLSM: largest first, smallest block that fits.</li>
+          <li>Private: 10/8, 172.16/12, 192.168/16. APIPA 169.254 = DHCP failed.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain subnetting in 3 sentences</strong> before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>The prefix length says how many of the 32 bits are the network part, and the rest identify hosts, so a /26 leaves 6 host bits and 2 to the power of 6 minus 2, or 62, usable addresses. The block size, 256 minus the interesting mask octet, tells you where each subnet starts; the network address is the multiple of the block at or below the address and the broadcast is one less than the next network. With VLSM you give the largest requirement its block first and then fit each smaller subnet into the next free boundary.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <div data-render="videos" data-objectives="1.6 1.7"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jump straight to Jeremy's own quiz chapters:</p>
+        <div data-render="video-quizzes" data-objectives="1.6"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th colspan="2">Subnetting in 30 seconds</th></tr></thead>
+          <tbody>
+            <tr><td>Mask octets</td><td>128 192 224 240 248 252 254 255</td></tr>
+            <tr><td>Block size</td><td>256 − mask octet</td></tr>
+            <tr><td>Hosts / subnets</td><td>2<sup>h</sup> − 2 / 2<sup>s</sup></td></tr>
+            <tr><td>Common hosts</td><td>/24 254 · /25 126 · /26 62 · /27 30 · /28 14 · /29 6 · /30 2</td></tr>
+            <tr><td>Private</td><td>10/8 · 172.16/12 · 192.168/16</td></tr>
+            <tr><td>Special</td><td>127/8 loopback · 169.254/16 APIPA · 224/4 multicast</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-5.6">5.6 ACLs</a></td><td>Wildcards are the inverse of masks</td></tr>
+            <tr><td><a href="../notes/ospf.html#term-ospf">3.4 OSPF</a></td><td>The <code>network</code> command uses wildcards</td></tr>
+            <tr><td><a href="../index.html#obj-4.1">4.1 NAT</a></td><td>Private inside addresses need translation</td></tr>
+            <tr><td><a href="../index.html#obj-1.8">1.8 IPv6</a></td><td>Same prefix idea with 128 bits</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <div data-render="practice-log" data-objectives="1.6 1.7"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

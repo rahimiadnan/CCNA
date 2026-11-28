@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cables, interfaces &amp; TCP/UDP · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="cables-tcp-udp">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D1"></span> <span class="obj-id">1.3</span> <span class="obj-id">1.4</span> <span class="obj-id">1.5</span> Interfaces, cabling, interface issues and TCP vs UDP</p>
+          <h1>Cables, interfaces &amp; interface errors + TCP vs UDP</h1>
+          <p class="meta">
+            <span>📗 Revision note (light)</span>
+            <span>⏱ ~40 min read</span>
+            <span>Jeremy: Day 2, 9, 30 + labs</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-1.3">⬅ Objective 1.3 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>Copper UTP</strong> max 100 m; straight-through for unlike devices, crossover for like devices; Auto MDI-X makes either work.</li>
+          <li><strong>Fiber:</strong> multimode = short, cheaper; single-mode = long (km), laser. No EMI.</li>
+          <li><strong>Duplex:</strong> switch ports are point-to-point full duplex. Auto vs hard-coded → the auto side falls back to half (10/100) → duplex mismatch, late collisions.</li>
+          <li><strong>Counters:</strong> runts &lt; 64 B, giants &gt; 1518 B, CRC = corruption, late collisions = duplex/length.</li>
+          <li><strong>TCP</strong> = reliable, ordered, 3-way handshake, windowing, 20-byte header. <strong>UDP</strong> = fast, connectionless, 8-byte header.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Domain 1 (20%) foundations; interface output appears in many troubleshooting questions.</td></tr>
+            <tr><td>Question types</td><td>Choose cable/fiber, predict autonegotiation, read <code>show interfaces</code> counters, TCP vs UDP features, port numbers.</td></tr>
+            <tr><td>Goal</td><td>Diagnose a bad link from one <code>show interfaces</code> output.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>The physical links between devices, how they agree on speed and duplex, and the two ways (TCP/UDP) that applications send data across the network.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>Most "network is slow" tickets are Layer 1 problems: wrong cable, too long, or a duplex mismatch.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>Interfaces negotiate speed/duplex and count errors; TCP adds reliability on top of IP while UDP just sends.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of roads and sending things through Pos Malaysia.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>Term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>Kampung road, fine for short trips</td><td>UTP copper (100 m)</td><td>Cheap and everywhere, but short.</td></tr>
+            <tr><td>LRT within the city</td><td>Multimode fiber</td><td>Fast, medium distance.</td></tr>
+            <tr><td>ETS train KL to Penang</td><td>Single-mode fiber</td><td>Long distance, costs more.</td></tr>
+            <tr><td>Two-lane road vs one-lane bridge where cars take turns</td><td>Full vs half duplex</td><td>Half duplex = take turns, collisions if both go.</td></tr>
+            <tr><td>Registered post with tracking and signature</td><td>TCP</td><td>Confirmed, resent if lost.</td></tr>
+            <tr><td>Throwing flyers into letterboxes</td><td>UDP</td><td>Fast, no confirmation.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3>1. Cabling (1.3)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-utp">Medium</th><th>Core / type</th><th>Typical reach</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>UTP copper (Cat5e/6/6a)</td><td>4 twisted pairs, RJ45</td><td>100 m</td><td>Cheap, PoE, susceptible to EMI</td></tr>
+            <tr id="term-mmf"><td>Multimode fiber</td><td>50 or 62.5 µm core, LED/VCSEL</td><td>~300–550 m (1/10 Gbps)</td><td>Cheaper optics, in-building</td></tr>
+            <tr id="term-smf"><td>Single-mode fiber</td><td>~9 µm core, laser</td><td>10 km+ (LR), much more with ER/ZR</td><td>Campus/metro links</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Standard</th><th>Speed</th><th>Medium</th></tr></thead>
+          <tbody>
+            <tr><td>10BASE-T</td><td>10 Mbps</td><td>UTP (2 pairs)</td></tr>
+            <tr><td>100BASE-TX</td><td>100 Mbps</td><td>UTP (2 pairs: 1,2 and 3,6)</td></tr>
+            <tr><td>1000BASE-T</td><td>1 Gbps</td><td>UTP (4 pairs)</td></tr>
+            <tr><td>1000BASE-SX / LX</td><td>1 Gbps</td><td>MMF / SMF (LX also on MMF, shorter)</td></tr>
+            <tr><td>10GBASE-T</td><td>10 Gbps</td><td>UTP Cat6a (100 m)</td></tr>
+            <tr><td>10GBASE-SR / LR</td><td>10 Gbps</td><td>MMF short range / SMF long range (10 km)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Cable</th><th>Pin mapping</th><th>Use (no Auto MDI-X)</th></tr></thead>
+          <tbody>
+            <tr><td>Straight-through</td><td>1→1, 2→2, 3→3, 6→6</td><td>PC/router/server ↔ switch/hub</td></tr>
+            <tr><td>Crossover</td><td>1→3, 2→6, 3→1, 6→2</td><td>Switch↔switch, PC↔PC, router↔router, PC↔router</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>PCs and routers transmit on pins 1,2; switches transmit on pins 3,6. Different groups = straight-through. Fiber transceivers (SFP/SFP+) plug into ports so one switch model can use copper, MMF or SMF. <strong>Shared media</strong> (hubs) is half duplex with CSMA/CD; <strong>point-to-point</strong> switch links are full duplex.</p></div>
+
+        <h3>2. Interface issues (1.4)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-autoneg">Side A</th><th>Side B</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td>auto</td><td>auto</td><td>Best common speed, full duplex ✔</td></tr>
+            <tr><td>100 / full (hard-coded)</td><td>auto</td><td>B senses 100 Mbps but defaults to <strong>half</strong> → duplex mismatch ✗</td></tr>
+            <tr><td>1000 / full</td><td>auto</td><td>B uses 1000 full ✔ (Gigabit default is full)</td></tr>
+            <tr><td>100 / full</td><td>100 / full</td><td>Works ✔ (both hard-coded identically)</td></tr>
+            <tr><td>100</td><td>1000 (hard-coded)</td><td>Speed mismatch → link down ✗</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-duplex-mismatch">Counter</th><th>Meaning</th><th>Likely cause</th></tr></thead>
+          <tbody>
+            <tr><td>Runts</td><td>Frames &lt; 64 bytes</td><td>Collisions, duplex mismatch</td></tr>
+            <tr><td>Giants</td><td>Frames &gt; 1518 bytes</td><td>MTU mismatch, bad NIC</td></tr>
+            <tr><td>CRC / FCS</td><td>Checksum failed</td><td>Bad cable, interference, duplex mismatch (full side)</td></tr>
+            <tr><td>Input errors</td><td>Sum of runts, giants, CRC, frame, overrun, ignored…</td><td>Any of the above</td></tr>
+            <tr><td>Collisions</td><td>Normal on half duplex</td><td>Shared media</td></tr>
+            <tr><td>Late collisions</td><td>Collision after first 64 bytes</td><td>Duplex mismatch (half side), cable too long</td></tr>
+            <tr><td>Output errors</td><td>Frames that could not be sent</td><td>Collisions on half duplex</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Status / Protocol</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>up / up</td><td>Working</td></tr>
+            <tr><td>administratively down / down</td><td><code>shutdown</code> configured</td></tr>
+            <tr><td>down / down</td><td>No Layer 1 link: cable, far end shut, speed mismatch</td></tr>
+            <tr><td>up / down</td><td>Layer 1 OK, Layer 2 fails: encapsulation or keepalive mismatch (serial)</td></tr>
+            <tr><td>down / down (err-disabled)</td><td>Disabled by a feature (port security, BPDU guard…)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>3. TCP vs UDP (1.5)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Feature</th><th id="term-tcp">TCP</th><th id="term-udp">UDP</th></tr></thead>
+          <tbody>
+            <tr><td>Connection</td><td>Connection-oriented: 3-way handshake SYN → SYN-ACK → ACK</td><td>Connectionless</td></tr>
+            <tr><td>Reliability</td><td>ACKs, retransmission of lost segments</td><td>None</td></tr>
+            <tr><td>Ordering</td><td>Sequence numbers reorder data</td><td>None</td></tr>
+            <tr><td>Flow control</td><td>Sliding window</td><td>None</td></tr>
+            <tr><td>Header</td><td>20 bytes (min)</td><td>8 bytes</td></tr>
+            <tr><td>Teardown</td><td>FIN/ACK, FIN/ACK (or RST)</td><td>—</td></tr>
+            <tr><td>Used by</td><td>HTTP/HTTPS, SSH, Telnet, FTP, SMTP, POP3, BGP</td><td>DHCP, TFTP, SNMP, syslog, NTP, voice/video (RTP)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Port</th><th>Protocol</th><th>Transport</th></tr></thead>
+          <tbody>
+            <tr><td>20 / 21</td><td>FTP data / control</td><td>TCP</td></tr>
+            <tr><td>22</td><td>SSH</td><td>TCP</td></tr>
+            <tr><td>23</td><td>Telnet</td><td>TCP</td></tr>
+            <tr><td>25</td><td>SMTP</td><td>TCP</td></tr>
+            <tr><td>53</td><td>DNS</td><td>UDP and TCP</td></tr>
+            <tr><td>67 / 68</td><td>DHCP server / client</td><td>UDP</td></tr>
+            <tr><td>69</td><td>TFTP</td><td>UDP</td></tr>
+            <tr><td>80 / 443</td><td>HTTP / HTTPS</td><td>TCP (HTTP/3 uses UDP 443)</td></tr>
+            <tr><td>110</td><td>POP3</td><td>TCP</td></tr>
+            <tr><td>123</td><td>NTP</td><td>UDP</td></tr>
+            <tr><td>161 / 162</td><td>SNMP agent / trap</td><td>UDP</td></tr>
+            <tr><td>514</td><td>Syslog</td><td>UDP</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>Port ranges: well-known 0–1023, registered 1024–49151, dynamic/ephemeral 49152–65535 (client source ports). A session is identified by source IP + source port + destination IP + destination port + protocol.</p></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <p>Fixing a duplex mismatch: SW1 Fa0/5 connects to a server NIC hard-coded 100/full. Either hard-code the switch to match or set both sides to auto.</p>
+        <div class="cli-block" data-title="SW1">
+<pre>SW1# show interfaces status
+Port      Name        Status       Vlan  Duplex  Speed Type
+Fa0/5     SERVER1     connected    10    a-half  a-100 10/100BaseTX
+SW1# configure terminal
+SW1(config)# interface fa0/5
+SW1(config-if)# speed 100
+SW1(config-if)# duplex full
+SW1(config-if)# end
+SW1# clear counters fa0/5
+SW1# show interfaces status | include Fa0/5
+Fa0/5     SERVER1     connected    10      full    100 10/100BaseTX</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+        <div class="box-tip"><p>In <code>show interfaces status</code>, <code>a-half</code> / <code>a-100</code> mean "auto-negotiated (or sensed)". <code>a-half</code> on a 100 Mbps port almost always means the other side is hard-coded.</p></div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) TCP: the sender has 10,000 bytes to send in 1,000-byte segments. The receiver's window is 4,000 bytes. How many segments can be sent before the sender must wait for an acknowledgement?</p>
+          <div class="calc-field"><label for="c1">Segments</label><input id="c1" type="text" data-answer="4|four"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: window ÷ segment size = 4,000 ÷ 1,000 = <strong>4</strong> segments.</li>
+              <li>Method 2: send one at a time until bytes in flight = window: 1,000 → 2,000 → 3,000 → 4,000 bytes after the 4th segment = <strong>4</strong> ✓. (The whole file needs 10 segments, so at least 3 windows' worth of ACKs.)</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) A 100-byte payload is sent over IPv4 (20-byte header, no options). How many bytes is the IP packet with UDP, and with TCP (no options)? Give the TCP value.</p>
+          <div class="calc-field"><label for="c2">TCP packet bytes</label><input id="c2" type="text" data-answer="140"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: TCP = 20 (IP) + 20 (TCP) + 100 = <strong>140</strong>. UDP = 20 + 8 + 100 = 128.</li>
+              <li>Method 2: start from UDP (128) and add the 12 extra header bytes TCP needs (20 − 8) = <strong>140</strong> ✓. That is 12 bytes of overhead per packet for reliability.</li>
+            </ol>
+          </details>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>Hard-coding only one side to fix speed</td><td>Causes duplex mismatch at 10/100; set both sides the same.</td></tr>
+            <tr><td>Speed mismatch = slow link</td><td>Speed mismatch = link down; duplex mismatch = slow link.</td></tr>
+            <tr><td>Multimode for long distance</td><td>Single-mode for long distance.</td></tr>
+            <tr><td>Router ↔ switch needs crossover</td><td>Straight-through (unlike devices).</td></tr>
+            <tr><td>Collisions on a switch full-duplex port are normal</td><td>Full duplex never has collisions.</td></tr>
+            <tr><td>DNS = UDP only</td><td>UDP 53 normally; TCP 53 for zone transfers / large responses.</td></tr>
+            <tr><td>UDP has sequence numbers</td><td>Only TCP has sequencing, ACKs and windowing.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>UTP 100 m; MMF short; SMF long; fiber has no EMI.</li>
+          <li>Straight for unlike, crossover for like; Auto MDI-X fixes it.</li>
+          <li>Auto vs hard-coded at 10/100 → half duplex → mismatch, late collisions.</li>
+          <li>Runts &lt; 64, giants &gt; 1518, CRC = corruption.</li>
+          <li>TCP reliable (handshake, ACKs, window, 20 B); UDP fast (8 B).</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain why hard-coding only the switch side causes a slow link</strong> before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>When the switch port is hard-coded to 100 Mbps full duplex, it stops sending autonegotiation signals. The PC's NIC, still set to auto, can sense the 100 Mbps speed from the signal but cannot learn the duplex, so it falls back to half duplex for 10/100 links. The full-duplex switch sends whenever it wants while the half-duplex PC thinks those are collisions, so the PC logs late collisions and retransmits while the switch sees runts and CRC errors, and throughput drops badly even though the link stays up.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <div data-render="videos" data-objectives="1.3 1.4 1.5"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jump straight to Jeremy's own quiz chapters:</p>
+        <div data-render="video-quizzes" data-objectives="1.3 1.4 1.5"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th colspan="2">Layer 1 + transport in 30 seconds</th></tr></thead>
+          <tbody>
+            <tr><td>Copper</td><td>UTP 100 m · 10/100 pins 1,2,3,6 · 1000BASE-T 4 pairs · straight = unlike, crossover = like · Auto MDI-X</td></tr>
+            <tr><td>Fiber</td><td>MMF 50/62.5 µm short (SX/SR) · SMF 9 µm long (LX/LR) · SFP modules · no EMI</td></tr>
+            <tr><td>Duplex</td><td>auto+auto = full · auto vs hard-coded 10/100 = half → mismatch · speed mismatch = down</td></tr>
+            <tr><td>Counters</td><td>Runts &lt;64 · giants &gt;1518 · CRC · late collisions (duplex) · input/output errors</td></tr>
+            <tr><td>Status</td><td>up/up · admin down · down/down (L1) · up/down (L2) · err-disabled</td></tr>
+            <tr><td>TCP</td><td>SYN, SYN-ACK, ACK · seq/ack · window · 20 B · FIN teardown</td></tr>
+            <tr><td>UDP</td><td>Connectionless · 8 B · DHCP 67/68, TFTP 69, NTP 123, SNMP 161/162, syslog 514, DNS 53</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-1.1">1.1 PoE</a></td><td>Power needs copper UTP</td></tr>
+            <tr><td><a href="../index.html#obj-2.4">2.4 EtherChannel</a></td><td>Members must match speed and duplex</td></tr>
+            <tr><td><a href="../index.html#obj-4.1">4.1 PAT</a></td><td>PAT tracks TCP/UDP port numbers</td></tr>
+            <tr><td><a href="../index.html#obj-5.6">5.6 Extended ACLs</a></td><td>Match TCP/UDP ports</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <div data-render="practice-log" data-objectives="1.3 1.4 1.5"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

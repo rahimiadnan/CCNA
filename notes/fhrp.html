@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FHRP (HSRP / VRRP / GLBP) deep dive · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="fhrp">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D3"></span> <span class="obj-id">3.5</span> Describe the purpose, functions, and concepts of first hop redundancy protocols</p>
+          <h1>First Hop Redundancy (HSRP / VRRP / GLBP) — deep dive</h1>
+          <p class="meta">
+            <span>🔥 Your hard topic</span>
+            <span>⏱ ~50 min read + 30–40 min lab</span>
+            <span>Jeremy: Day 29 + lab</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-3.5">⬅ Objective 3.5 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>A PC has only ONE default gateway.</strong> If that router dies, the whole LAN loses the internet — a single point of failure.</li>
+          <li><strong>An FHRP joins 2+ routers into one "virtual router"</strong> with a virtual IP (VIP) and a virtual MAC. PCs use the VIP as their gateway.</li>
+          <li><strong>One router does the work</strong> (HSRP Active / VRRP Master). The other waits (Standby / Backup). If the worker fails, the waiter takes over the SAME VIP and MAC and sends a <strong>gratuitous ARP</strong>.</li>
+          <li><strong>Three protocols:</strong> HSRP (Cisco), VRRP (open standard), GLBP (Cisco, real load balancing).</li>
+          <li><strong>Election:</strong> highest priority (default 100), tie → highest IP. <strong>Preempt</strong> is OFF in HSRP and ON in VRRP.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Domain 3 (IP Connectivity) = 25%. Objective 3.5 is "describe" level: concepts, comparisons, numbers.</td></tr>
+            <tr><td>Question types</td><td>Which protocol is open standard? Which load-balances? Multicast address / virtual MAC? Who becomes Active? Read <code>show standby</code>.</td></tr>
+            <tr><td>Real life</td><td>Almost every enterprise LAN/VLAN has two gateways running HSRP or VRRP.</td></tr>
+            <tr><td>Links to other topics</td><td>Default gateway / default route (3.3), STP root placement (2.5), elections and preemption (OSPF DR, 3.4).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>A protocol that lets two or more routers pretend to be ONE gateway.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>PCs cannot switch gateways by themselves. Without FHRP, a dead router = a dead LAN until someone reconfigures every PC.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>1) Routers share a VIP + virtual MAC. 2) They send hellos and elect who is Active. 3) PCs ARP for the VIP and get the virtual MAC. 4) If the Active goes silent, the Standby takes over the same VIP/MAC and sends a gratuitous ARP.</td></tr>
+            <tr><th scope="row">Real life?</th><td>A mamak stall with one phone number for delivery orders. Two cooks share that number. If the night cook falls sick, the backup cook answers the same number — customers never notice.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of a condo block's guardhouse (pondok pengawal) with ONE hotline number printed on every unit's door.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>FHRP term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>The guardhouse hotline number on every door</td><td>Virtual IP (default gateway)</td><td>Residents (PCs) only know this one number.</td></tr>
+            <tr><td>The phone handset that rings, whichever guard holds it</td><td>Virtual MAC</td><td>The "device" moves between guards; the number stays the same.</td></tr>
+            <tr><td>Guard on duty / guard on break in the back room</td><td>Active / Standby (HSRP), Master / Backup (VRRP)</td><td>Only one handles calls; the other is ready.</td></tr>
+            <tr><td>Guards check each other by walkie-talkie every 3 s; silent for 10 s = "he's gone"</td><td>HSRP hello 3 s / hold 10 s</td><td>Failure detection.</td></tr>
+            <tr><td>Seniority score; tie → higher staff number</td><td>Priority (default 100), tie → highest IP</td><td>Election rule.</td></tr>
+            <tr><td>Senior guard comes back from lunch: does he take the handset back?</td><td>Preemption</td><td>HSRP: only if allowed (off by default). VRRP: yes (on by default).</td></tr>
+            <tr><td>New guard shouting "Hotline now at the front gate!" across the lobby</td><td>Gratuitous ARP</td><td>Switches update where the virtual MAC lives.</td></tr>
+            <tr><td>Guard whose CCTV link to the police station is broken lowers his own score</td><td>Interface tracking</td><td>Router with a dead uplink should not be the gateway.</td></tr>
+            <tr><td>Supervisor at the gate telling each Grab rider a different lane: lane 1, lane 2…</td><td>GLBP AVG handing out different virtual MACs</td><td>Load balancing inside one group.</td></tr>
+            <tr><td>Two hotlines: Block A residents call guard 1, Block B call guard 2</td><td>HSRP/VRRP multiple groups (per VLAN)</td><td>How HSRP/VRRP share load: one group per VLAN, different Active.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3 id="key-terms">0. Key terms</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><strong>FHRP</strong></td><td>First Hop Redundancy Protocol. The "first hop" = the default gateway. Makes it redundant.</td></tr>
+            <tr id="term-hsrp"><td><strong>HSRP</strong></td><td>Hot Standby Router Protocol. Cisco proprietary. Active / Standby. Preempt OFF by default.</td></tr>
+            <tr id="term-vrrp"><td><strong>VRRP</strong></td><td>Virtual Router Redundancy Protocol. Open standard (IETF). Master / Backup. Preempt ON by default.</td></tr>
+            <tr id="term-glbp"><td><strong>GLBP</strong></td><td>Gateway Load Balancing Protocol. Cisco proprietary. One AVG + up to 4 AVFs. Load-balances inside one group.</td></tr>
+            <tr><td><strong>Virtual IP (VIP)</strong></td><td>The shared gateway address configured on the PCs. Not a real interface IP (except VRRP "address owner").</td></tr>
+            <tr><td><strong>Virtual MAC</strong></td><td>The shared MAC the Active router answers ARP with. Built from the group number.</td></tr>
+            <tr><td><strong>Gratuitous ARP</strong></td><td>An ARP reply nobody asked for. Announces "VIP is at virtual MAC" so switches update their MAC tables after failover.</td></tr>
+            <tr><td><strong>Preemption</strong></td><td>Lets a router with a higher priority take the Active role from the current Active.</td></tr>
+            <tr><td><strong>Tracking</strong></td><td>Lowers a router's priority when something it depends on (an uplink) fails.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="problem">1. The problem and the fix</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th></th><th>Without FHRP</th><th>With FHRP</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">PC gateway</th><td>192.168.1.1 (R1's real IP)</td><td>192.168.1.254 (virtual IP)</td></tr>
+            <tr><th scope="row">PC ARP entry</th><td>R1's burned-in MAC</td><td>Virtual MAC (e.g. 0000.0c9f.f001)</td></tr>
+            <tr><th scope="row">R1 dies</th><td>Every PC loses the internet. Someone must change all gateways.</td><td>R2 takes over the VIP + virtual MAC within ~10 s (HSRP hold).</td></tr>
+            <tr><th scope="row">Switch MAC table</th><td>—</td><td>Gratuitous ARP from R2 moves the virtual MAC to R2's port.</td></tr>
+            <tr><th scope="row">Return traffic</th><td>—</td><td>NOT FHRP's job — upstream routing must also reach the LAN via R2.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="compare">2. HSRP v1 vs HSRP v2 vs VRRP vs GLBP</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th></th><th>HSRP v1</th><th>HSRP v2</th><th>VRRP</th><th>GLBP</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Standard</th><td>Cisco</td><td>Cisco</td><td>Open (IETF, RFC 5798 = v3)</td><td>Cisco</td></tr>
+            <tr><th scope="row">Roles</th><td>Active / Standby</td><td>Active / Standby</td><td>Master / Backup</td><td>AVG / AVF</td></tr>
+            <tr><th scope="row">Multicast</th><td>224.0.0.2</td><td>224.0.0.102</td><td>224.0.0.18</td><td>224.0.0.102</td></tr>
+            <tr><th scope="row">Transport</th><td>UDP 1985</td><td>UDP 1985</td><td>IP protocol 112</td><td>UDP 3222</td></tr>
+            <tr><th scope="row">Virtual MAC</th><td>0000.0c07.acXX</td><td>0000.0c9f.fXXX</td><td>0000.5e00.01XX</td><td>0007.b400.XXYY (YY = AVF 01–04)</td></tr>
+            <tr><th scope="row">Group range</th><td>0–255</td><td>0–4095</td><td>1–255</td><td>0–1023 <span class="verify">[VERIFY]</span></td></tr>
+            <tr><th scope="row">Timers (default)</th><td>Hello 3 / Hold 10 s</td><td>Hello 3 / Hold 10 s</td><td>Advert 1 s (down ≈ 3 s + skew)</td><td>Hello 3 / Hold 10 s</td></tr>
+            <tr><th scope="row">Priority</th><td>100 (0–255)</td><td>100 (0–255)</td><td>100 (1–254; 255 = owner)</td><td>100 (1–255)</td></tr>
+            <tr><th scope="row">Election</th><td colspan="4">Highest priority, tie → highest interface IP</td></tr>
+            <tr><th scope="row">Preempt default</th><td class="no">Off</td><td class="no">Off</td><td class="yes">On</td><td>AVG off, AVF on <span class="verify">[VERIFY]</span></td></tr>
+            <tr><th scope="row">Load balancing</th><td>Per group/VLAN only</td><td>Per group/VLAN only</td><td>Per group/VLAN only</td><td class="yes">Per host inside one group</td></tr>
+            <tr><th scope="row">IPv6</th><td class="no">No</td><td class="yes">Yes</td><td>v3 yes</td><td class="yes">Yes</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-memorize"><p>Virtual MAC giveaways: <strong>ac</strong> → HSRP v1 · <strong>9f.f</strong> → HSRP v2 · <strong>5e</strong> → VRRP · <strong>b4</strong> → GLBP.</p></div>
+
+        <h3 id="hsrp-states">3. HSRP states and a failover, step by step</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>State</th><th>What the router does</th></tr></thead>
+          <tbody>
+            <tr><td>Initial</td><td>HSRP just started (interface up / config applied).</td></tr>
+            <tr><td>Learn</td><td>Has no VIP yet (not configured locally, not heard from the Active). Waits.</td></tr>
+            <tr><td>Listen</td><td>Knows the VIP. Listens to hellos. Not Active or Standby (3rd+ router stays here).</td></tr>
+            <tr><td>Speak</td><td>Sends hellos and takes part in the Active/Standby election.</td></tr>
+            <tr><td>Standby</td><td>Next in line. Monitors the Active's hellos.</td></tr>
+            <tr><td>Active</td><td>Owns the VIP + virtual MAC, forwards the hosts' traffic, answers ARP.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-memorize"><p>Mnemonic: "<strong>I</strong> <strong>L</strong>ike <strong>L</strong>istening, <strong>S</strong>peaking, <strong>S</strong>tanding, <strong>A</strong>cting" → Initial, Learn, Listen, Speak, Standby, Active.</p></div>
+
+        <div class="stepper" aria-label="HSRP election and failover step by step">
+          <svg viewBox="0 0 700 330" role="img" aria-label="R1 and R2 connected to SW1 with PC1 and PC2, uplinks to R3">
+            <defs>
+              <marker id="fh-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" style="fill: var(--yellow)"></path>
+              </marker>
+            </defs>
+            <g style="stroke: var(--muted); stroke-width: 3">
+              <line x1="200" y1="95" x2="320" y2="175"></line>
+              <line x1="500" y1="95" x2="380" y2="175"></line>
+              <line x1="200" y1="55" x2="320" y2="25"></line>
+              <line x1="500" y1="55" x2="380" y2="25"></line>
+              <line x1="330" y1="215" x2="230" y2="270"></line>
+              <line x1="370" y1="215" x2="470" y2="270"></line>
+            </g>
+            <g text-anchor="middle">
+              <rect x="320" y="5" width="60" height="36" rx="8" style="fill: var(--surface-3); stroke: var(--purple)"></rect><text x="350" y="28" font-size="13" font-weight="700">R3</text>
+              <rect x="110" y="45" width="100" height="60" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="160" y="70" font-size="17" font-weight="700">R1</text><text x="160" y="90" font-size="11">.1 · pri 110 · P</text>
+              <rect x="490" y="45" width="100" height="60" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="540" y="70" font-size="17" font-weight="700">R2</text><text x="540" y="90" font-size="11">.2 · pri 100 · P</text>
+              <rect x="310" y="175" width="80" height="40" rx="8" style="fill: var(--surface-3); stroke: var(--accent)"></rect><text x="350" y="200" font-size="14" font-weight="700">SW1</text>
+              <rect x="170" y="270" width="110" height="44" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="225" y="289" font-size="13" font-weight="700">PC1</text><text x="225" y="305" font-size="10">GW 192.168.1.254</text>
+              <rect x="420" y="270" width="110" height="44" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="475" y="289" font-size="13" font-weight="700">PC2</text><text x="475" y="305" font-size="10">GW 192.168.1.254</text>
+              <text x="350" y="140" font-size="12">VIP 192.168.1.254 · vMAC 0000.0c9f.f001</text>
+            </g>
+            <g data-step="1" font-size="12" text-anchor="middle"><text x="160" y="125">Initial → Listen</text><text x="540" y="125">Initial → Listen</text></g>
+            <g data-step="2">
+              <line x1="215" y1="65" x2="485" y2="65" style="stroke: var(--yellow); stroke-width: 3" marker-end="url(#fh-arrow)" marker-start="url(#fh-arrow)"></line>
+              <text x="350" y="58" text-anchor="middle" font-size="12">Speak: hellos to 224.0.0.102</text>
+            </g>
+            <g data-step="3 4" font-size="13" font-weight="700" text-anchor="middle"><text x="160" y="125" style="fill: var(--green)">ACTIVE</text><text x="540" y="125" style="fill: var(--yellow)">STANDBY</text></g>
+            <g data-step="3"><line x1="240" y1="268" x2="200" y2="110" style="stroke: var(--yellow); stroke-width: 2; stroke-dasharray: 5 4" marker-end="url(#fh-arrow)"></line><text x="245" y="245" font-size="11">ARP .254?</text></g>
+            <g data-step="4"><line x1="225" y1="268" x2="165" y2="110" style="stroke: var(--green); stroke-width: 4" marker-end="url(#fh-arrow)"></line><line x1="170" y1="45" x2="320" y2="20" style="stroke: var(--green); stroke-width: 4" marker-end="url(#fh-arrow)"></line></g>
+            <g data-step="5 6"><line x1="110" y1="45" x2="210" y2="105" style="stroke: var(--red); stroke-width: 5"></line><line x1="210" y1="45" x2="110" y2="105" style="stroke: var(--red); stroke-width: 5"></line></g>
+            <g data-step="5" font-size="12" text-anchor="middle"><text x="540" y="125">no hello for 10 s…</text></g>
+            <g data-step="6 7" font-size="13" font-weight="700" text-anchor="middle"><text x="540" y="125" style="fill: var(--green)">ACTIVE</text></g>
+            <g data-step="6"><line x1="490" y1="100" x2="395" y2="180" style="stroke: var(--yellow); stroke-width: 3" marker-end="url(#fh-arrow)"></line><text x="560" y="160" font-size="11" text-anchor="middle">gratuitous ARP</text></g>
+            <g data-step="7"><text x="160" y="125" font-size="12" text-anchor="middle">R1 back: Speak → …</text></g>
+            <g data-step="8" font-size="13" font-weight="700" text-anchor="middle"><text x="160" y="125" style="fill: var(--green)">ACTIVE (preempt)</text><text x="540" y="125" style="fill: var(--yellow)">STANDBY</text></g>
+          </svg>
+          <ol class="stepper-steps">
+            <li><strong>Initial → Learn/Listen.</strong> HSRP starts on R1 and R2 G0/0. Both have the VIP configured, so they go to Listen.</li>
+            <li><strong>Speak.</strong> Both send hellos to 224.0.0.102 (v2) every 3 s and compare priorities. R1 (110) beats R2 (100).</li>
+            <li><strong>Active / Standby.</strong> R1 becomes Active, R2 Standby. PC1 ARPs for 192.168.1.254; R1 answers with the <strong>virtual</strong> MAC 0000.0c9f.f001.</li>
+            <li><strong>Normal traffic.</strong> PC1 → SW1 → R1 → R3. R2 only listens.</li>
+            <li><strong>R1 fails.</strong> R2 stops hearing hellos. After the 10 s <strong>hold time</strong> it declares R1 dead.</li>
+            <li><strong>R2 becomes Active</strong> and sends a <strong>gratuitous ARP</strong> from the virtual MAC. SW1 moves 0000.0c9f.f001 to R2's port. PCs change nothing.</li>
+            <li><strong>R1 comes back.</strong> It goes Initial → Listen → Speak and sees R2 is Active with a lower priority.</li>
+            <li><strong>Preempt.</strong> Because R1 has <code>standby 1 preempt</code>, it takes the Active role back (a "coup"). Without preempt, R1 would stay Standby.</li>
+          </ol>
+        </div>
+
+        <h3 id="preempt">4. Election, preemption and tracking</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Rule</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Who wins</td><td>Highest priority (default 100). Tie → highest IP on the interface.</td></tr>
+            <tr><td>Preempt OFF (HSRP default)</td><td>The current Active keeps the role until it fails, even if a "better" router appears.</td></tr>
+            <tr><td>Preempt ON</td><td>A router with a higher priority takes over as soon as it hears a lower-priority Active.</td></tr>
+            <tr><td>Tracking</td><td>Lowers the LOCAL router's priority when a tracked interface goes down (e.g. 110 − 20 = 90).</td></tr>
+            <tr><td>Tracking + preempt</td><td>The OTHER router needs preempt to take over a still-alive Active with lower priority. R1 needs preempt to take it back.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="load-balancing">5. Load balancing</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Protocol</th><th>How</th><th>Example</th></tr></thead>
+          <tbody>
+            <tr><td>HSRP / VRRP</td><td>Several groups, different Active per group</td><td>VLAN 10: R1 Active (group 10) · VLAN 20: R2 Active (group 20)</td></tr>
+            <tr><td>GLBP</td><td>AVG answers each host's ARP with a different AVF virtual MAC (round-robin by default)</td><td>PC1 gets 0007.b400.0101 (R1), PC2 gets 0007.b400.0102 (R2)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>Design tip: make the same device the STP root bridge AND the FHRP Active for each VLAN, so frames never detour across the switch network.</p></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <h3>HSRP configuration example</h3>
+        <div class="cli-block" data-title="R1">
+<pre>! G0/0 = 192.168.1.1/24 (LAN) · G0/1 = 10.0.13.1/30 uplink to R3
+R1(config)# interface g0/0
+R1(config-if)# ip address 192.168.1.1 255.255.255.0
+R1(config-if)# standby version 2
+R1(config-if)# standby 1 ip 192.168.1.254
+R1(config-if)# standby 1 priority 110
+R1(config-if)# standby 1 preempt
+! [VERIFY in PT] interface tracking
+R1(config-if)# standby 1 track g0/1 20
+R1(config-if)# no shutdown</pre>
+        </div>
+        <div class="cli-block" data-title="R2">
+<pre>! G0/0 = 192.168.1.2/24 (LAN) · G0/1 = 10.0.23.1/30 uplink to R3
+R2(config)# interface g0/0
+R2(config-if)# ip address 192.168.1.2 255.255.255.0
+R2(config-if)# standby version 2
+R2(config-if)# standby 1 ip 192.168.1.254
+R2(config-if)# standby 1 preempt
+R2(config-if)# no shutdown</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><code>standby version 2</code></td><td>v2 on BOTH routers (v1 and v2 do not talk). Group 1 → MAC 0000.0c9f.f001.</td></tr>
+            <tr><td><code>standby 1 ip 192.168.1.254</code></td><td>VIP in the same subnet as the interface (192.168.1.0/24), but not used by any device.</td></tr>
+            <tr><td><code>standby 1 priority 110</code></td><td>R1 &gt; R2 (default 100) → R1 Active.</td></tr>
+            <tr><td><code>standby 1 preempt</code> on R1</td><td>R1 takes the role back after it recovers.</td></tr>
+            <tr><td><code>standby 1 preempt</code> on R2</td><td>Needed so R2 can take over when tracking drops R1 to 90 while R1 is still alive.</td></tr>
+            <tr><td><code>standby 1 track g0/1 20</code></td><td>Uplink down → R1 priority 110 − 20 = 90 &lt; 100. Newer IOS uses track objects: <code>track 1 interface g0/1 line-protocol</code> + <code>standby 1 track 1 decrement 20</code>.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>VRRP and GLBP syntax (reference only)</h3>
+        <div class="cli-block" data-title="R1 (VRRP)">
+<pre>! [VERIFY in PT] classic IOS syntax; IOS XE may need "fhrp version vrrp v3"
+R1(config)# interface g0/0
+R1(config-if)# vrrp 1 ip 192.168.1.254
+R1(config-if)# vrrp 1 priority 110
+! preempt is already ON in VRRP</pre>
+        </div>
+        <div class="cli-block" data-title="R1 (GLBP)">
+<pre>! [VERIFY in PT]
+R1(config)# interface g0/0
+R1(config-if)# glbp 1 ip 192.168.1.254
+R1(config-if)# glbp 1 priority 110
+R1(config-if)# glbp 1 preempt
+R1(config-if)# glbp 1 load-balancing round-robin</pre>
+        </div>
+
+        <h3>Command reference</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h3>Reading <code>show standby</code></h3>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show standby
+GigabitEthernet0/0 - Group 1 (version 2)
+  State is Active
+    2 state changes, last state change 00:05:12
+  Virtual IP address is 192.168.1.254
+  Active virtual MAC address is 0000.0c9f.f001
+    Local virtual MAC address is 0000.0c9f.f001 (v2 default)
+  Hello time 3 sec, hold time 10 sec
+    Next hello sent in 1.264 secs
+  Preemption enabled
+  Active router is local
+  Standby router is 192.168.1.2, priority 100 (expires in 9.040 sec)
+  Priority 110 (configured 110)
+    Track interface GigabitEthernet0/1 state Up decrement 20
+  Group name is "hsrp-Gi0/0-1" (default)</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>Group 1 (version 2)</code></td><td>Group number and version — both must match on the partner.</td></tr>
+            <tr><td><code>State is Active</code></td><td>This router forwards for the VIP.</td></tr>
+            <tr><td><code>2 state changes</code></td><td>A rising count = flapping (check hellos / links).</td></tr>
+            <tr><td><code>Virtual IP address is 192.168.1.254</code></td><td>The gateway the PCs use.</td></tr>
+            <tr><td><code>0000.0c9f.f001</code></td><td>v2 format, group 1 → hex 001.</td></tr>
+            <tr><td><code>Hello time 3 sec, hold time 10 sec</code></td><td>Defaults.</td></tr>
+            <tr><td><code>Preemption enabled</code></td><td>Line missing = preempt off.</td></tr>
+            <tr><td><code>Active router is local</code> / <code>Standby router is 192.168.1.2</code></td><td>Who is who (real IPs, not the VIP).</td></tr>
+            <tr><td><code>Priority 110 (configured 110)</code></td><td>Current vs configured. If tracking fires: "Priority 90 (configured 110)".</td></tr>
+            <tr><td><code>Track interface … decrement 20</code></td><td>Tracking is set and the uplink is Up.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Reading <code>show standby brief</code></h3>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show standby brief
+                     P indicates configured to preempt.
+                     |
+Interface   Grp  Pri P State   Active          Standby         Virtual IP
+Gi0/0       1    110 P Active  local           192.168.1.2     192.168.1.254</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Column</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>Grp</td><td>HSRP group number.</td></tr>
+            <tr><td>Pri</td><td>This router's current priority.</td></tr>
+            <tr><td>P</td><td>Preempt configured (blank = not configured).</td></tr>
+            <tr><td>State</td><td>This router's state (Active, Standby, Listen…).</td></tr>
+            <tr><td>Active / Standby</td><td>"local" = this router; otherwise the partner's real IP. "unknown" = no partner heard.</td></tr>
+            <tr><td>Virtual IP</td><td>The VIP.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="troubleshooting">Troubleshooting flowchart</h3>
+        <div class="flowchart">
+          <svg viewBox="0 0 760 560" role="img" aria-label="Flowchart: both routers Active, and failback does not happen">
+            <defs>
+              <marker id="fh-fc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" style="fill: var(--muted)"></path>
+              </marker>
+            </defs>
+            <g font-size="14" font-weight="700" text-anchor="middle">
+              <text x="190" y="22">A. Both routers Active</text>
+              <text x="570" y="22">B. Failback does not happen</text>
+            </g>
+            <g font-size="13">
+              <g><rect x="10" y="40" width="360" height="50" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="22" y="61" font-weight="700">1. Same LAN / VLAN, link up/up?</text><text x="22" y="80" font-size="11">show ip interface brief · ping partner</text></g>
+              <g><rect x="10" y="130" width="360" height="50" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="22" y="151" font-weight="700">2. Same HSRP version?</text><text x="22" y="170" font-size="11">show standby → "(version 2)"</text></g>
+              <g><rect x="10" y="220" width="360" height="50" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="22" y="241" font-weight="700">3. Same group number?</text><text x="22" y="260" font-size="11">show standby brief → Grp</text></g>
+              <g><rect x="10" y="310" width="360" height="50" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="22" y="331" font-weight="700">4. Hellos filtered (ACL) / auth mismatch?</text><text x="22" y="350" font-size="11">ACL on G0/0 · standby authentication</text></g>
+              <g><rect x="10" y="400" width="360" height="50" rx="8" style="fill: rgba(var(--green-rgb), .2); stroke: var(--green); stroke-width: 2"></rect><text x="22" y="430" font-weight="700">✓ One Active, one Standby</text></g>
+
+              <g><rect x="390" y="40" width="360" height="50" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="402" y="61" font-weight="700">1. Preempt on the router that</text><text x="402" y="80" font-weight="700">   should win? ("P" in brief)</text></g>
+              <g><rect x="390" y="130" width="360" height="50" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="402" y="151" font-weight="700">2. Its priority really higher?</text><text x="402" y="170" font-size="11">Priority X (configured Y) — tracking?</text></g>
+              <g><rect x="390" y="220" width="360" height="50" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="402" y="241" font-weight="700">3. Tracked uplink back up?</text><text x="402" y="260" font-size="11">show standby → Track … state Up</text></g>
+              <g><rect x="390" y="310" width="360" height="50" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="402" y="331" font-weight="700">4. Preempt delay still counting?</text><text x="402" y="350" font-size="11">standby 1 preempt delay minimum N</text></g>
+              <g><rect x="390" y="400" width="360" height="50" rx="8" style="fill: rgba(var(--green-rgb), .2); stroke: var(--green); stroke-width: 2"></rect><text x="402" y="430" font-weight="700">✓ Preferred router is Active again</text></g>
+            </g>
+            <g font-size="11">
+              <g><rect x="10" y="480" width="360" height="66" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="22" y="500">Fix on No: 1 cable/VLAN/no shutdown ·</text><text x="22" y="518">2 standby version 2 on both · 3 same group ·</text><text x="22" y="536">4 permit 224.0.0.102 UDP 1985 / same key</text></g>
+              <g><rect x="390" y="480" width="360" height="66" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="402" y="500">Fix on No: 1 standby 1 preempt · 2 raise priority</text><text x="402" y="518">or fix decrement · 3 repair uplink ·</text><text x="402" y="536">4 wait for the delay timer</text></g>
+            </g>
+            <g style="stroke: var(--muted); stroke-width: 2" marker-end="url(#fh-fc-arrow)">
+              <line x1="190" y1="90" x2="190" y2="128"></line>
+              <line x1="190" y1="180" x2="190" y2="218"></line>
+              <line x1="190" y1="270" x2="190" y2="308"></line>
+              <line x1="190" y1="360" x2="190" y2="398"></line>
+              <line x1="570" y1="90" x2="570" y2="128"></line>
+              <line x1="570" y1="180" x2="570" y2="218"></line>
+              <line x1="570" y1="270" x2="570" y2="308"></line>
+              <line x1="570" y1="360" x2="570" y2="398"></line>
+            </g>
+            <g font-size="12" font-weight="700">
+              <text x="198" y="114">Yes</text><text x="198" y="204">Yes</text><text x="198" y="294">Yes</text><text x="198" y="384">No</text>
+              <text x="578" y="114">Yes</text><text x="578" y="204">Yes</text><text x="578" y="294">Yes</text><text x="578" y="384">No</text>
+            </g>
+          </svg>
+        </div>
+        <div class="box-tip"><p>"Both Active" = they cannot <em>hear</em> each other (version, group, Layer 2, ACL). "No failback" = they hear each other but the rules (preempt, priority) say "stay".</p></div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) HSRP <strong>version 1</strong>, group <strong>10</strong>. What is the virtual MAC?</p>
+          <div class="calc-field"><label for="c1">Virtual MAC</label><input id="c1" type="text" data-answer="0000.0c07.ac0a|0000.0C07.AC0A|00:00:0c:07:ac:0a|00-00-0c-07-ac-0a"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Format: 0000.0c07.ac<strong>XX</strong>, XX = group in 2 hex digits.</li>
+              <li>Method 1 — divide by 16:
+                <div class="table-wrap"><table class="compare-table">
+                  <thead><tr><th>Step</th><th>Division</th><th>Quotient</th><th>Remainder (hex)</th></tr></thead>
+                  <tbody>
+                    <tr><td>1</td><td>10 ÷ 16</td><td>0</td><td>10 = <strong>a</strong></td></tr>
+                  </tbody>
+                </table></div>
+                Read remainders bottom-up, pad to 2 digits → <strong>0a</strong>.</li>
+              <li>Method 2 — place values: 0a = 0 × 16 + 10 × 1 = 10 ✓.</li>
+              <li>Answer: <strong>0000.0c07.ac0a</strong>.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) HSRP <strong>version 2</strong>, group <strong>300</strong>. What is the virtual MAC?</p>
+          <div class="calc-field"><label for="c2">Virtual MAC</label><input id="c2" type="text" data-answer="0000.0c9f.f12c|0000.0C9F.F12C|00:00:0c:9f:f1:2c|00-00-0c-9f-f1-2c"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Format: 0000.0c9f.f<strong>XXX</strong>, XXX = group in 3 hex digits (12 bits → 0–4095).</li>
+              <li>Method 1 — repeated division by 16:
+                <div class="table-wrap"><table class="compare-table">
+                  <thead><tr><th>Step</th><th>Division</th><th>Quotient</th><th>Remainder (hex)</th></tr></thead>
+                  <tbody>
+                    <tr><td>1</td><td>300 ÷ 16</td><td>18</td><td>12 = <strong>c</strong></td></tr>
+                    <tr><td>2</td><td>18 ÷ 16</td><td>1</td><td><strong>2</strong></td></tr>
+                    <tr><td>3</td><td>1 ÷ 16</td><td>0</td><td><strong>1</strong></td></tr>
+                  </tbody>
+                </table></div>
+                Bottom-up → <strong>12c</strong>.</li>
+              <li>Method 2 — subtract place values (256, 16, 1):
+                <div class="table-wrap"><table class="compare-table">
+                  <thead><tr><th>Place</th><th>256</th><th>16</th><th>1</th></tr></thead>
+                  <tbody>
+                    <tr><td>How many fit</td><td>300 − 256 = 44 → <strong>1</strong></td><td>44 − 32 = 12 → <strong>2</strong></td><td>12 → <strong>c</strong></td></tr>
+                  </tbody>
+                </table></div>
+                1 × 256 + 2 × 16 + 12 = 300 ✓.</li>
+              <li>Answer: <strong>0000.0c9f.f12c</strong>. (Group 300 is impossible in v1 — max 255.)</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">3) <strong>VRRP</strong> group (VRID) <strong>200</strong>. What is the virtual MAC?</p>
+          <div class="calc-field"><label for="c3">Virtual MAC</label><input id="c3" type="text" data-answer="0000.5e00.01c8|0000.5E00.01C8|00:00:5e:00:01:c8|00-00-5e-00-01-c8"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Format: 0000.5e00.01<strong>XX</strong>, XX = VRID in 2 hex digits.</li>
+              <li>Method 1 — 200 ÷ 16 = 12 remainder 8 → digits <strong>c</strong> (12) and <strong>8</strong> → <strong>c8</strong>.</li>
+              <li>Method 2 — binary nibbles: 200 = 128 + 64 + 8 = 1100 1000 → 1100 = c, 1000 = 8 → <strong>c8</strong> ✓.
+                <div class="table-wrap"><table class="compare-table">
+                  <thead><tr><th>128</th><th>64</th><th>32</th><th>16</th><th>8</th><th>4</th><th>2</th><th>1</th></tr></thead>
+                  <tbody><tr><td>1</td><td>1</td><td>0</td><td>0</td><td>1</td><td>0</td><td>0</td><td>0</td></tr></tbody>
+                </table></div></li>
+              <li>Answer: <strong>0000.5e00.01c8</strong>.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">4) Reverse: a PC's ARP table shows its gateway at <strong>0000.0c9f.f0c8</strong>. Which protocol/version and which group?</p>
+          <div class="calc-field"><label for="c4a">Protocol</label><input id="c4a" type="text" data-answer="HSRP v2|hsrp v2|hsrpv2|HSRPv2|hsrp version 2|v2"></div>
+          <div class="calc-field"><label for="c4b">Group (decimal)</label><input id="c4b" type="text" data-answer="200"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Prefix 0000.0c9f.f → <strong>HSRP version 2</strong>. Group = last 3 hex digits = <strong>0c8</strong>.</li>
+              <li>Method 1 — place values: 0 × 256 + 12 × 16 + 8 × 1 = 0 + 192 + 8 = <strong>200</strong>.</li>
+              <li>Method 2 — binary: c = 1100, 8 = 1000 → 1100 1000 = 128 + 64 + 8 = <strong>200</strong> ✓.</li>
+            </ol>
+            <div class="table-wrap"><table class="compare-table">
+              <thead><tr><th>More decode practice</th><th>Protocol</th><th>Group</th></tr></thead>
+              <tbody>
+                <tr><td>0000.0c07.ac1e</td><td>HSRP v1</td><td>1e = 16 + 14 = 30</td></tr>
+                <tr><td>0000.5e00.0114</td><td>VRRP</td><td>14 = 16 + 4 = 20</td></tr>
+                <tr><td>0007.b400.0102</td><td>GLBP</td><td>group 01 = 1, AVF 02</td></tr>
+              </tbody>
+            </table></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">5) Who is Active? HSRP group 1. R1: 192.168.1.1, priority 120, <strong>no preempt</strong>. R2: 192.168.1.2, priority 100, preempt. R2 boots first; R1 joins 2 minutes later. Who is Active after R1 joins? Then you add <code>standby 1 preempt</code> on R1 — who is Active now?</p>
+          <div class="calc-field"><label for="c5a">Active after R1 joins</label><input id="c5a" type="text" data-answer="R2|r2"></div>
+          <div class="calc-field"><label for="c5b">Active after preempt on R1</label><input id="c5b" type="text" data-answer="R1|r1"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1 — timeline:
+                <div class="table-wrap"><table class="compare-table">
+                  <thead><tr><th>Time</th><th>Event</th><th>Active</th><th>Why</th></tr></thead>
+                  <tbody>
+                    <tr><td>t0</td><td>R2 alone</td><td>R2</td><td>Only router</td></tr>
+                    <tr><td>t0 + 2 min</td><td>R1 joins (120 &gt; 100)</td><td>R2</td><td>R1 has no preempt → becomes Standby</td></tr>
+                    <tr><td>later</td><td><code>standby 1 preempt</code> on R1</td><td><strong>R1</strong></td><td>Higher priority + preempt → takes over</td></tr>
+                  </tbody>
+                </table></div></li>
+              <li>Method 2 — rule check: "a joining router becomes Active only if (its priority is higher) AND (IT has preempt)". Step 1: higher ✓, preempt ✗ → R2 stays. Step 2: higher ✓, preempt ✓ → R1. R2's own preempt does not matter — it is the lower one.</li>
+            </ol>
+            <div class="box-trap"><p>With VRRP the answer to the first question would be R1 — VRRP preempts by default.</p></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">6) Tracking. R1 Active, priority 110, <code>standby 1 track g0/1 30</code>. R2 priority 100 with preempt. Both are .1 and .2. R1's G0/1 fails. What is R1's new priority, and who is Active?</p>
+          <div class="calc-field"><label for="c6a">R1 priority</label><input id="c6a" type="text" data-answer="80"></div>
+          <div class="calc-field"><label for="c6b">Active router</label><input id="c6b" type="text" data-answer="R2|r2"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1 — subtract: 110 − 30 = <strong>80</strong>.</li>
+              <li>Compare: R2 100 &gt; R1 80, and R2 has preempt → <strong>R2</strong> becomes Active.</li>
+              <li>Method 2 — the "gap" check: R1 was 10 above R2. A decrement bigger than the gap (30 &gt; 10) flips the result ✓. A decrement of 10 would give a tie (100 vs 100) → highest IP (R2 .2) wins, again only if R2 has preempt.</li>
+            </ol>
+            <div class="box-trap"><p>Decrement smaller than the gap (e.g. 5 → 105) = no failover. Always make the decrement bigger than the priority difference.</p></div>
+          </details>
+        </div>
+
+        <h2 id="mini-lab">Mini lab (Packet Tracer)</h2>
+        <div class="mini-lab">
+          <div class="topology">
+            <svg viewBox="0 0 760 300" role="img" aria-label="Lab topology: R3 with loopback 8.8.8.8 connects to R1 and R2; R1 and R2 connect to SW1 with PC1 and PC2">
+              <g style="stroke: var(--muted); stroke-width: 3">
+                <line x1="380" y1="65" x2="210" y2="125"></line>
+                <line x1="380" y1="65" x2="550" y2="125"></line>
+                <line x1="210" y1="165" x2="360" y2="215"></line>
+                <line x1="550" y1="165" x2="400" y2="215"></line>
+                <line x1="360" y1="245" x2="200" y2="265"></line>
+                <line x1="400" y1="245" x2="560" y2="265"></line>
+              </g>
+              <g font-size="13" text-anchor="middle">
+                <rect x="345" y="20" width="70" height="45" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="380" y="48" font-weight="700">R3</text>
+                <text x="480" y="30" font-size="11">Lo0 8.8.8.8/32 "Internet"</text>
+                <rect x="175" y="125" width="70" height="40" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="210" y="150" font-weight="700">R1</text>
+                <rect x="515" y="125" width="70" height="40" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="550" y="150" font-weight="700">R2</text>
+                <rect x="345" y="215" width="70" height="30" rx="6" style="fill: var(--surface-3); stroke: var(--accent)"></rect><text x="380" y="235" font-weight="700">SW1</text>
+                <rect x="110" y="255" width="100" height="40" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="160" y="272" font-weight="700">PC1</text><text x="160" y="288" font-size="10">.10 GW .254</text>
+                <rect x="550" y="255" width="100" height="40" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="600" y="272" font-weight="700">PC2</text><text x="600" y="288" font-size="10">.11 GW .254</text>
+                <text x="250" y="88" font-size="10">10.0.13.0/30 · R1 G0/1 .1 — R3 G0/0 .2</text>
+                <text x="530" y="88" font-size="10">10.0.23.0/30 · R2 G0/1 .1 — R3 G0/1 .2</text>
+                <text x="130" y="195" font-size="10">G0/0 192.168.1.1</text>
+                <text x="630" y="195" font-size="10">G0/0 192.168.1.2</text>
+                <text x="380" y="190" font-size="11">HSRPv2 grp 1 · VIP 192.168.1.254</text>
+              </g>
+            </svg>
+          </div>
+          <p class="small muted">Use ISR 2911 routers and a 2960 switch. A copy of this lab for offline use: <a href="../labs/fhrp-mini-lab.md">labs/fhrp-mini-lab.md</a>.</p>
+          <div class="box-trap"><p>Test failover by shutting R1's <strong>uplink</strong> G0/1 (or powering R1 off), not R1's LAN port. R3's static route via 10.0.13.1 disappears only when that link goes down; if you only kill R1's LAN port, return traffic still goes to R1 and is dropped. FHRP fixes the first hop only — the return path is routing's job.</p></div>
+          <div data-render="lab"></div>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <p class="muted small">Five modes: term → meaning, meaning → term, numbers, fill-the-blank and type-the-command (IOS abbreviations like <code>sh stan br</code> are accepted). Your results are saved per card.</p>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="explain-configure">Explain vs configure</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Cisco expects you to EXPLAIN</th><th>Cisco expects you to CONFIGURE / VERIFY (lab level)</th></tr></thead>
+          <tbody>
+            <tr><td>Why a single gateway is a point of failure; virtual IP / MAC; gratuitous ARP</td><td><code>standby 1 ip</code></td></tr>
+            <tr><td>HSRP vs VRRP vs GLBP: standard, roles, multicast, MAC, load balancing</td><td><code>standby version 2</code></td></tr>
+            <tr><td>Election (priority, IP) and preemption defaults</td><td><code>standby 1 priority</code>, <code>standby 1 preempt</code></td></tr>
+            <tr><td>HSRP states, tracking idea</td><td><code>standby 1 track</code> <span class="verify">[VERIFY in PT]</span></td></tr>
+            <tr><td>Virtual MAC ↔ group</td><td><code>show standby</code>, <code>show standby brief</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Why students get it wrong</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>"HSRP preempts by default"</td><td>Assuming the best router always wins</td><td>HSRP preempt is OFF. VRRP is ON.</td></tr>
+            <tr><td>"HSRP/VRRP load-balance in one group"</td><td>Two routers = shared load?</td><td>Only GLBP does that. HSRP/VRRP need multiple groups.</td></tr>
+            <tr><td>"VRRP is Cisco"</td><td>It is on Cisco exams</td><td>VRRP is the open standard.</td></tr>
+            <tr><td>Lowest priority/IP wins</td><td>Mixing with STP</td><td>FHRP: highest priority, then highest IP.</td></tr>
+            <tr><td>PC gateway = R1's real IP</td><td>Habit</td><td>Gateway = VIP, or failover does nothing.</td></tr>
+            <tr><td>224.0.0.102 = only HSRP v2</td><td>Memorised one protocol</td><td>GLBP also uses 224.0.0.102.</td></tr>
+            <tr><td>Tracking alone causes failover</td><td>Forgetting the other router</td><td>The other router needs preempt to take over a live Active.</td></tr>
+            <tr><td>Decimal group in the MAC</td><td>Group 10 → "ac10"</td><td>Hex: group 10 → ac0a.</td></tr>
+            <tr><td>v1 and v2 interoperate</td><td>"Same protocol"</td><td>Different multicast + MAC → both become Active.</td></tr>
+            <tr><td>FHRP replaces routing</td><td>"Redundancy" sounds complete</td><td>Routers still need routes, and return traffic must reach the new Active.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>FHRP = 2+ routers share a virtual IP + virtual MAC so hosts' default gateway survives a failure.</li>
+          <li>HSRP (Cisco, Active/Standby), VRRP (open, Master/Backup), GLBP (Cisco, AVG/AVF, load-balances).</li>
+          <li>Highest priority (default 100) wins, tie → highest IP. Preempt: HSRP off, VRRP on.</li>
+          <li>Multicast: HSRP v1 .2, v2 .102, VRRP .18, GLBP .102. MACs: ac / 9f.f / 5e / b4.</li>
+          <li>Failover: hold timer expires → Standby becomes Active → gratuitous ARP.</li>
+          <li>Tracking lowers priority; the other router needs preempt.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain FHRP in 3 sentences</strong> — say it out loud (or write it) before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>Hosts have only one default gateway, so an FHRP makes two or more routers share a virtual IP and virtual MAC that the hosts use as that gateway. The routers exchange hellos and elect one to forward (highest priority, then highest IP); if it goes silent, the backup takes over the same virtual IP/MAC and sends a gratuitous ARP so switches learn the new location. HSRP (Cisco, preempt off) and VRRP (open standard, preempt on) use one active router per group, while GLBP (Cisco) load-balances hosts across several routers in one group.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <p class="muted small">Opens YouTube at the exact chapter.</p>
+        <div data-render="videos" data-objectives="3.5"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jeremy ends each video with his own quiz questions. They are not copied here; jump straight to them:</p>
+        <div data-render="video-quizzes" data-objectives="3.5"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <p class="muted small">Original exam-style questions. Every answer is saved for the analytics page.</p>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <p class="muted small">Exam-style exhibit questions. Read the output first, then answer.</p>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="print-columns">
+          <div class="table-wrap"><table class="compare-table">
+            <thead><tr><th colspan="2">FHRP in 30 seconds</th></tr></thead>
+            <tbody>
+              <tr><td>Purpose</td><td>Redundant default gateway: shared VIP + virtual MAC</td></tr>
+              <tr><td>HSRP</td><td>Cisco · Active/Standby · v1 224.0.0.2 / v2 224.0.0.102 · UDP 1985</td></tr>
+              <tr><td>VRRP</td><td>Open · Master/Backup · 224.0.0.18 · IP 112 · advert 1 s</td></tr>
+              <tr><td>GLBP</td><td>Cisco · AVG + up to 4 AVFs · 224.0.0.102 · UDP 3222 · load-balances</td></tr>
+              <tr><td>MACs</td><td>v1 0000.0c07.acXX · v2 0000.0c9f.fXXX · VRRP 0000.5e00.01XX · GLBP 0007.b400.XXYY</td></tr>
+              <tr><td>Groups</td><td>HSRP v1 0–255 · v2 0–4095</td></tr>
+              <tr><td>Timers</td><td>HSRP hello 3 / hold 10</td></tr>
+              <tr><td>Election</td><td>Priority 100 default, highest wins → highest IP</td></tr>
+              <tr><td>Preempt</td><td>HSRP off · VRRP on · GLBP AVG off [VERIFY]</td></tr>
+              <tr><td>States</td><td>Initial, Learn, Listen, Speak, Standby, Active</td></tr>
+              <tr><td>Failover</td><td>Hold expires → new Active → gratuitous ARP</td></tr>
+              <tr><td>Config</td><td><code>standby version 2</code> · <code>standby 1 ip</code> · <code>priority</code> · <code>preempt</code> · <code>track</code></td></tr>
+              <tr><td>Verify</td><td><code>show standby</code> · <code>show standby brief</code></td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <p class="no-print"><button type="button" class="btn btn-sm" onclick="window.print()">🖨 Print this page</button></p>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-3.3">3.3 Static &amp; default routes</a></td><td>Hosts use the VIP; R1/R2 still need their own default route upstream</td></tr>
+            <tr><td><a href="../notes/ospf.html#term-dr">3.4 OSPF DR/BDR</a></td><td>Another election — but with NO preemption at all</td></tr>
+            <tr><td><a href="../index.html#obj-2.5">2.5 STP</a></td><td>Lowest-wins election; align root bridge with the HSRP Active</td></tr>
+            <tr><td><a href="../index.html#obj-1.1">1.1 Network components</a></td><td>ARP, MAC tables and default gateways</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <p class="muted small">Your error log for questions you got wrong in Boson ExSim-Max, Cisco Press OCG practice tests, Cisco U or Jeremy's quizzes. Mistakes logged here are counted on the analytics page.</p>
+        <div data-render="practice-log" data-objectives="3.5"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Automation &amp; programmability · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="automation">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D6"></span> <span class="obj-id">6.1</span> <span class="obj-id">6.2</span> <span class="obj-id">6.3</span> <span class="obj-id">6.4</span> <span class="obj-id">6.5</span> <span class="obj-id">6.6</span> <span class="obj-id">6.7</span> Automation and programmability</p>
+          <h1>Automation &amp; programmability: SDN, REST, JSON, Ansible/Terraform, AI</h1>
+          <p class="meta">
+            <span>📗 Revision note (light)</span>
+            <span>⏱ ~50 min read</span>
+            <span>Jeremy: Day 59–63</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-6.1">⬅ Domain 6 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>Automation</strong> replaces box-by-box CLI with scripts and controllers: fewer errors, consistency, speed at scale.</li>
+          <li><strong>Planes:</strong> data (forward), control (decide: OSPF, STP), management (SSH, SNMP). SDN centralises the control plane in a controller.</li>
+          <li><strong>APIs:</strong> northbound = controller ↔ apps (REST); southbound = controller ↔ devices (NETCONF, RESTCONF, OpenFlow, SSH).</li>
+          <li><strong>Fabric</strong> = underlay (physical IP network) + overlay (VXLAN tunnels). SD-Access is run by Catalyst Center.</li>
+          <li><strong>REST:</strong> CRUD = POST/GET/PUT-PATCH/DELETE, stateless, JSON; 2xx ok, 4xx client error, 5xx server error.</li>
+          <li><strong>Tools:</strong> Ansible (agentless, YAML playbooks) and Terraform (declarative HCL, state file). <strong>AI:</strong> predictive forecasts, generative creates.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Domain 6 is 10% of the exam — all "explain/describe/recognize", no configuration.</td></tr>
+            <tr><td>Question types</td><td>Match verb to CRUD, read an HTTP code, identify JSON types, NBI vs SBI, Ansible vs Terraform, underlay vs overlay.</td></tr>
+            <tr><td>Goal</td><td>Easy marks: memorise the tables and practise reading JSON.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>Letting software configure and monitor the network instead of typing CLI on each device.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>Networks have hundreds of devices; manual changes are slow and error-prone.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>A script or tool sends structured data (JSON/YAML) to devices or to a controller over APIs; the controller turns intent into device configuration.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of Rapid KL's bus network and ordering food on Grab.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>Term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>Each bus driver deciding his own route</td><td>Traditional (distributed control plane)</td><td>Every device decides alone.</td></tr>
+            <tr><td>Rapid KL operations centre assigning routes to all buses</td><td>SDN controller</td><td>One central brain, drivers just drive (data plane).</td></tr>
+            <tr><td>The roads</td><td>Underlay</td><td>Physical connectivity.</td></tr>
+            <tr><td>Bus routes painted on top of the roads</td><td>Overlay</td><td>Virtual paths over the physical network.</td></tr>
+            <tr><td>Grab app ↔ Grab servers</td><td>Northbound API</td><td>You (the app) talk to the controller.</td></tr>
+            <tr><td>Grab servers ↔ the restaurant's tablet</td><td>Southbound API</td><td>Controller talks to the devices.</td></tr>
+            <tr><td>Order (POST), track (GET), change (PATCH), cancel (DELETE)</td><td>CRUD / HTTP verbs</td><td>Same four actions.</td></tr>
+            <tr><td>Recipe card with every step</td><td>Ansible playbook</td><td>Steps run in order.</td></tr>
+            <tr><td>Architect's plan of the finished house</td><td>Terraform config</td><td>Describe the end result; the builder works out the steps.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3>1. Planes and controller-based networking (6.1–6.3)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Plane</th><th>Job</th><th>Examples</th></tr></thead>
+          <tbody>
+            <tr><td>Data (forwarding)</td><td>Move frames/packets using the tables</td><td>Switching, routing lookups, NAT, ACL checks, encapsulation</td></tr>
+            <tr><td>Control</td><td>Build the tables</td><td>OSPF, EIGRP, STP, ARP, MAC learning</td></tr>
+            <tr><td>Management</td><td>Configure and monitor the device</td><td>SSH, Telnet, SNMP, syslog, NTP</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Item</th><th>Traditional</th><th id="term-sdn">Controller-based (SDN)</th></tr></thead>
+          <tbody>
+            <tr><td>Control plane</td><td>On every device</td><td>Centralised (fully or partly) in a controller</td></tr>
+            <tr><td>Configuration</td><td>Box by box (CLI)</td><td>Policy/intent once, pushed by the controller</td></tr>
+            <tr><td>Visibility</td><td>Per device</td><td>Network-wide view, analytics</td></tr>
+            <tr><td>Integration</td><td>Screen-scraping CLI</td><td>APIs (REST)</td></tr>
+            <tr><td>Cisco example</td><td>—</td><td>Catalyst Center (SD-Access), SD-WAN Manager, Meraki dashboard</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>API</th><th>Between</th><th>Examples</th></tr></thead>
+          <tbody>
+            <tr id="term-nbi"><td>Northbound (NBI)</td><td>Controller ↔ apps, scripts, GUIs</td><td>REST API with JSON</td></tr>
+            <tr id="term-sbi"><td>Southbound (SBI)</td><td>Controller ↔ network devices</td><td>NETCONF, RESTCONF, OpenFlow, OpFlex, SSH/CLI, SNMP</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>SD-Access layer</th><th>What it is</th><th>Protocol</th></tr></thead>
+          <tbody>
+            <tr id="term-underlay"><td>Underlay</td><td>Physical switches/links, routed IP reachability</td><td>IS-IS (routed access)</td></tr>
+            <tr id="term-overlay"><td>Overlay</td><td>Virtual tunnels between edge devices carrying user traffic</td><td>VXLAN (data), LISP (control)</td></tr>
+            <tr><td>Policy</td><td>Group-based access rules</td><td>Cisco TrustSec, SGTs</td></tr>
+            <tr><td>Fabric</td><td>Underlay + overlay as one system</td><td>Managed by Catalyst Center (formerly DNA Center)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>2. AI and machine learning (6.4)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Type</th><th>What it does</th><th>Network example</th></tr></thead>
+          <tbody>
+            <tr><td>Predictive AI</td><td>Forecasts or classifies from historical data</td><td>Anomaly detection, capacity planning, predicting failures, baselining</td></tr>
+            <tr><td>Generative AI</td><td>Creates new content from a prompt</td><td>Draft configs, summarise logs, chat assistant for troubleshooting</td></tr>
+            <tr><td>Supervised ML</td><td>Learns from labelled examples</td><td>"These flows were attacks" → classify new flows</td></tr>
+            <tr><td>Unsupervised ML</td><td>Finds patterns without labels</td><td>Clustering devices with similar behaviour</td></tr>
+            <tr><td>Reinforcement learning</td><td>Learns by trial, error and reward</td><td>Optimising paths or Wi-Fi channels over time</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>Generative AI can "hallucinate" (sound confident but be wrong). Always check generated configs, and never paste secrets or customer data into public AI tools.</p></div>
+
+        <h3>3. REST APIs (6.5)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-rest">CRUD</th><th>HTTP verb</th><th>Typical success code</th></tr></thead>
+          <tbody>
+            <tr><td>Create</td><td>POST</td><td>201 Created</td></tr>
+            <tr><td>Read</td><td>GET</td><td>200 OK</td></tr>
+            <tr><td>Update</td><td>PUT (replace) / PATCH (modify)</td><td>200 OK / 204 No Content</td></tr>
+            <tr><td>Delete</td><td>DELETE</td><td>200 OK / 204 No Content</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>1xx</td><td>Informational (102 Processing)</td></tr>
+            <tr><td>2xx</td><td>Success: 200 OK, 201 Created, 202 Accepted, 204 No Content</td></tr>
+            <tr><td>3xx</td><td>Redirection: 301 Moved Permanently</td></tr>
+            <tr><td>4xx</td><td>Client error: 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found</td></tr>
+            <tr><td>5xx</td><td>Server error: 500 Internal Server Error, 503 Service Unavailable</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Authentication</th><th>How</th></tr></thead>
+          <tbody>
+            <tr><td>Basic</td><td>Header <code>Authorization: Basic</code> + Base64("user:password") — only encoding, so always over HTTPS</td></tr>
+            <tr><td>API key</td><td>A secret key sent in a header or URL</td></tr>
+            <tr><td>Bearer / token</td><td>Log in once, receive a token, send it with each request (e.g. Catalyst Center <code>X-Auth-Token</code>)</td></tr>
+            <tr><td>OAuth</td><td>Token issued by an authorisation server, allows delegated access</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>4. Configuration management (6.6)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Item</th><th id="term-ansible">Ansible</th><th id="term-terraform">Terraform</th></tr></thead>
+          <tbody>
+            <tr><td>Vendor</td><td>Red Hat</td><td>HashiCorp</td></tr>
+            <tr><td>Main use</td><td>Configuration management of existing devices</td><td>Provisioning infrastructure (cloud, VMs, networks) — infrastructure as code</td></tr>
+            <tr><td>Agent</td><td>Agentless (SSH, NETCONF, APIs)</td><td>Agentless (provider APIs)</td></tr>
+            <tr><td>Files</td><td>YAML playbooks + inventory</td><td>HCL configuration (.tf)</td></tr>
+            <tr><td>Style</td><td>Tasks run in order (procedural feel)</td><td>Declarative: describe the end state</td></tr>
+            <tr><td>Remembers state?</td><td>No</td><td>Yes — state file</td></tr>
+            <tr><td>Commands</td><td><code>ansible-playbook</code></td><td><code>terraform init / plan / apply</code></td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>Both aim to be <strong>idempotent</strong>: running them again changes nothing if the device already matches. They also fix <strong>configuration drift</strong> (devices slowly differing from the standard).</p></div>
+
+        <h3>5. JSON (6.7)</h3>
+        <div class="cli-block" data-title="device.json" data-copy="all">
+<pre>{
+  "hostname": "R1",
+  "model": "ISR4331",
+  "uptime_days": 41,
+  "managed": true,
+  "location": null,
+  "interfaces": [
+    {"name": "Gi0/0/0", "ip": "10.1.1.1", "enabled": true},
+    {"name": "Gi0/0/1", "ip": null, "enabled": false}
+  ]
+}</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-json">JSON type</th><th>Example above</th><th>Rule</th></tr></thead>
+          <tbody>
+            <tr><td>Object</td><td>The whole thing, and each interface</td><td><code>{ }</code>, unordered "key": value pairs, comma-separated</td></tr>
+            <tr><td>Array</td><td><code>"interfaces": [ … ]</code></td><td><code>[ ]</code>, ordered list of values</td></tr>
+            <tr><td>String</td><td><code>"R1"</code></td><td>Double quotes only</td></tr>
+            <tr><td>Number</td><td><code>41</code></td><td>No quotes</td></tr>
+            <tr><td>Boolean</td><td><code>true</code>, <code>false</code></td><td>Lowercase, no quotes</td></tr>
+            <tr><td>Null</td><td><code>null</code></td><td>Lowercase, no quotes</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Same data in…</th><th>Looks like</th></tr></thead>
+          <tbody>
+            <tr><td>XML</td><td><code>&lt;hostname&gt;R1&lt;/hostname&gt;</code> — tags, used by NETCONF</td></tr>
+            <tr><td>YAML</td><td><code>hostname: R1</code> — indentation, <code>-</code> for list items, used by Ansible</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="cli">API and tool commands</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Where</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) In <code>device.json</code> above, how many key/value pairs does the TOP-level object have?</p>
+          <div class="calc-field"><label for="c1">Pairs</label><input id="c1" type="text" data-answer="6|six"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1 — list the keys: hostname, model, uptime_days, managed, location, interfaces = <strong>6</strong>.</li>
+              <li>Method 2 — count top-level commas: 5 commas between pairs (ignore commas inside the array) → 5 + 1 = <strong>6</strong> ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) Changing the NTP server by hand takes 6 minutes per switch. How many hours does it take for 200 switches? (A script can do it in minutes.)</p>
+          <div class="calc-field"><label for="c2">Hours</label><input id="c2" type="text" data-answer="20"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: 200 × 6 = 1,200 min ÷ 60 = <strong>20 h</strong>.</li>
+              <li>Method 2: 60 ÷ 6 = 10 switches per hour → 200 ÷ 10 = <strong>20 h</strong> ✓ — about 2.5 working days, with 200 chances to make a typo.</li>
+            </ol>
+          </details>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>POST = read</td><td>POST = Create; GET = Read.</td></tr>
+            <tr><td>401 vs 403</td><td>401 = not authenticated; 403 = authenticated but not permitted.</td></tr>
+            <tr><td>SDN removes the data plane from devices</td><td>Devices still forward; the controller centralises control/management.</td></tr>
+            <tr><td>Northbound = to devices</td><td>Northbound = to apps; southbound = to devices.</td></tr>
+            <tr><td>Ansible needs agents</td><td>Agentless. (Puppet/Chef traditionally used agents.)</td></tr>
+            <tr><td><code>'R1'</code>, <code>True</code>, trailing commas in JSON</td><td>Double quotes, lowercase true/false/null, no trailing comma.</td></tr>
+            <tr><td>Base64 Basic auth is secure</td><td>Base64 is encoding, not encryption — use HTTPS.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>Data / control / management planes; SDN centralises control.</li>
+          <li>NBI = REST to apps; SBI = NETCONF/RESTCONF/OpenFlow/SSH to devices.</li>
+          <li>Underlay (physical, IS-IS) + overlay (VXLAN/LISP) = fabric.</li>
+          <li>POST/GET/PUT-PATCH/DELETE; 2xx/4xx/5xx; REST is stateless.</li>
+          <li>Ansible = agentless YAML; Terraform = declarative HCL + state.</li>
+          <li>JSON: objects, arrays, string, number, boolean, null.</li>
+          <li>Predictive AI forecasts; generative AI creates — verify it.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain what happens when a script adds a new VLAN through Catalyst Center</strong> before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>The script first authenticates to Catalyst Center's northbound REST API and receives a token. It then sends an HTTPS POST (create) with a JSON body describing the VLAN, including the token in a header, and gets back a 2xx code such as 201 or 202. Catalyst Center translates that intent into device configuration and pushes it to the switches over southbound interfaces such as NETCONF or SSH, so every switch gets the same change without anyone typing CLI.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <div data-render="videos" data-objectives="6.1 6.2 6.3 6.4 6.5 6.6 6.7"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jump straight to Jeremy's own quiz chapters:</p>
+        <div data-render="video-quizzes" data-objectives="6.1 6.2 6.3 6.4 6.5 6.6 6.7"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th colspan="2">Domain 6 in 30 seconds</th></tr></thead>
+          <tbody>
+            <tr><td>Planes</td><td>Data = forward · control = OSPF/STP/ARP · management = SSH/SNMP/syslog</td></tr>
+            <tr><td>APIs</td><td>NBI = REST to apps · SBI = NETCONF, RESTCONF, OpenFlow, OpFlex, SSH, SNMP</td></tr>
+            <tr><td>SD-Access</td><td>Underlay IS-IS · overlay VXLAN + LISP · TrustSec SGT · Catalyst Center</td></tr>
+            <tr><td>CRUD</td><td>POST · GET · PUT/PATCH · DELETE</td></tr>
+            <tr><td>Codes</td><td>200 201 204 · 400 401 403 404 · 500</td></tr>
+            <tr><td>REST</td><td>Client-server · stateless · cacheable · uniform interface · layered · code-on-demand</td></tr>
+            <tr><td>Tools</td><td>Ansible: agentless, YAML, push · Terraform: HCL, declarative, state, plan/apply</td></tr>
+            <tr><td>JSON</td><td>{object} [array] "string" 41 true/false null</td></tr>
+            <tr><td>AI</td><td>Predictive = forecast · generative = create · ML: supervised / unsupervised / reinforcement</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-2.8">2.8 Management access</a></td><td>SSH and HTTPS are used by tools and APIs</td></tr>
+            <tr><td><a href="../index.html#obj-4.4">4.4 SNMP</a></td><td>Older southbound/monitoring interface</td></tr>
+            <tr><td><a href="../index.html#obj-2.6">2.6 WLC / cloud APs</a></td><td>Controller-based and cloud-managed wireless</td></tr>
+            <tr><td><a href="../index.html#obj-5.8">5.8 AAA</a></td><td>Authentication for controllers and APIs</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <div data-render="practice-log" data-objectives="6.1 6.2 6.3 6.4 6.5 6.6 6.7"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

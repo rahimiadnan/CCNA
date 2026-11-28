@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Security fundamentals · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="security">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D5"></span> <span class="obj-id">5.1</span> <span class="obj-id">5.2</span> <span class="obj-id">5.3</span> <span class="obj-id">5.4</span> <span class="obj-id">5.5</span> <span class="obj-id">5.8</span> Security concepts, program, passwords, VPNs and AAA</p>
+          <h1>Security fundamentals: threats, passwords, VPNs &amp; AAA</h1>
+          <p class="meta">
+            <span>📗 Revision note (light)</span>
+            <span>⏱ ~45 min read</span>
+            <span>Jeremy: Day 4, 48, 53 + labs</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-5.1">⬅ Objective 5.1 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>CIA:</strong> confidentiality, integrity, availability. Vulnerability = weakness, exploit = what uses it, threat = someone might, mitigation = reduce risk.</li>
+          <li><strong>Attacks:</strong> DoS/DDoS, reflection/amplification, spoofing, MITM, reconnaissance, malware, social engineering, password attacks.</li>
+          <li><strong>Program:</strong> user awareness, user training, physical access control.</li>
+          <li><strong>Local passwords:</strong> use <code>enable secret</code> and <code>username … secret</code>; type 7 is weak; <code>login local</code> on lines.</li>
+          <li><strong>VPNs:</strong> site-to-site IPsec (GRE over IPsec, DMVPN) vs remote-access (client, usually TLS).</li>
+          <li><strong>AAA:</strong> who / what / record. RADIUS (UDP, users) vs TACACS+ (TCP 49, admins).</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Domain 5 is 15%; these six objectives make up most of it alongside ACLs, Layer 2 security and wireless security.</td></tr>
+            <tr><td>Question types</td><td>Name the attack, pick the security program element, predict which password works, spot type 7, VPN type, RADIUS vs TACACS+.</td></tr>
+            <tr><td>Goal</td><td>Recognise every attack name instantly and secure a router's access in 2 minutes.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>The basic ideas, people-side controls and device settings that keep a network safe.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>Attackers go after weak passwords, trusting users and unencrypted links as much as after software bugs.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>Layered defence: train people, lock rooms, use strong hashed passwords and MFA, encrypt traffic over the Internet (VPN) and centralise logins (AAA).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of a bank branch in KL.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>Security term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>A back door with a broken lock</td><td>Vulnerability</td><td>A weakness that exists whether or not anyone uses it.</td></tr>
+            <tr><td>A thief's tool that opens that exact lock</td><td>Exploit</td><td>Uses the weakness.</td></tr>
+            <tr><td>"Macau scam" call pretending to be the bank</td><td>Vishing / social engineering</td><td>Tricks the person, not the computer.</td></tr>
+            <tr><td>Crowd blocking the bank entrance so customers can't get in</td><td>DoS</td><td>Attacks availability.</td></tr>
+            <tr><td>Staff badge to enter the back office</td><td>Physical access control</td><td>Part of the security program.</td></tr>
+            <tr><td>ATM card + PIN</td><td>MFA</td><td>Something you have + something you know.</td></tr>
+            <tr><td>Armoured van between branches</td><td>Site-to-site VPN</td><td>Protected transport between two sites.</td></tr>
+            <tr><td>MyKad check (who) → teller limits (what) → CCTV log (record)</td><td>AAA</td><td>Authentication, authorization, accounting.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3>1. Key concepts and attacks (5.1)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-cia">Term</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>Confidentiality</td><td>Only authorised people can read the data (encryption).</td></tr>
+            <tr><td>Integrity</td><td>Data is not changed in transit (hashes, signatures).</td></tr>
+            <tr><td>Availability</td><td>Services are reachable when needed (redundancy, DoS protection).</td></tr>
+            <tr><td>Vulnerability / exploit / threat / mitigation</td><td>Weakness / what uses it / potential misuse / what reduces the risk.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Attack</th><th>How it works</th><th>Mitigation</th></tr></thead>
+          <tbody>
+            <tr><td>DoS / DDoS (e.g. TCP SYN flood)</td><td>Exhausts resources; SYN flood leaves many half-open TCP connections</td><td>Firewalls/IPS, rate limiting, DDoS services</td></tr>
+            <tr><td>Spoofing</td><td>Fakes a source IP/MAC (also DHCP starvation)</td><td>Port security, DHCP snooping, uRPF/ACLs</td></tr>
+            <tr><td>Reflection / amplification</td><td>Spoofed victim source; servers send (large) replies to the victim</td><td>Close open resolvers, ingress filtering</td></tr>
+            <tr><td>Man-in-the-middle</td><td>Attacker sits between two hosts (ARP poisoning)</td><td>DAI, encryption (HTTPS, VPN)</td></tr>
+            <tr><td>Reconnaissance</td><td>Gathers info (nslookup, whois, scans) before attacking</td><td>Limit public info, IPS</td></tr>
+            <tr><td>Malware</td><td>Virus (needs user, infects files) · worm (self-spreading) · trojan (disguised)</td><td>Anti-malware, patching, training</td></tr>
+            <tr><td>Social engineering</td><td>Phishing, spear phishing, whaling, vishing, smishing, watering hole, tailgating</td><td>Awareness, training, MFA</td></tr>
+            <tr><td>Password attacks</td><td>Guessing, dictionary, brute force</td><td>Strong policy, lockout (<code>login block-for</code>), MFA</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>2. Security program (5.2)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Element</th><th>Example</th></tr></thead>
+          <tbody>
+            <tr><td>User awareness</td><td>Regular reminders, posters, simulated phishing emails</td></tr>
+            <tr><td>User training</td><td>Formal sessions on policies, safe email use, reporting incidents</td></tr>
+            <tr><td>Physical access control</td><td>Badge readers, locked network rooms, guards, cameras, MFA at doors</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>3. Local passwords (5.3) and password policy (5.4)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-enable-secret">Type</th><th>Algorithm</th><th>Created by</th><th>Strength</th></tr></thead>
+          <tbody>
+            <tr><td>0</td><td>Cleartext</td><td><code>password</code> / <code>enable password</code></td><td>None</td></tr>
+            <tr><td>7</td><td>Vigenère (reversible)</td><td><code>service password-encryption</code></td><td>Very weak</td></tr>
+            <tr><td>5</td><td>MD5 hash</td><td><code>secret</code> (older IOS default)</td><td>Weak by today's standards</td></tr>
+            <tr><td>8</td><td>PBKDF2-SHA-256</td><td><code>algorithm-type sha256 secret</code></td><td>Strong</td></tr>
+            <tr><td>9</td><td>scrypt</td><td><code>algorithm-type scrypt secret</code></td><td>Strongest</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-mfa">Policy element / alternative</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Management</td><td>Change regularly, don't reuse, don't share, use a password manager.</td></tr>
+            <tr><td>Complexity</td><td>Length first (e.g. 12+), mix upper/lower/digits/symbols, no dictionary words.</td></tr>
+            <tr><td>Lockout</td><td>Block after several failures (<code>login block-for</code>).</td></tr>
+            <tr><td>MFA</td><td>Two or more different factors: know (password/PIN), have (token, phone), are (biometric).</td></tr>
+            <tr><td>Certificates</td><td>A CA-signed digital certificate proves identity (PKI); used by 802.1X EAP-TLS, HTTPS, VPNs.</td></tr>
+            <tr><td>Biometrics</td><td>Fingerprint, face, iris — something you are.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>4. VPNs (5.5)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-ipsec">Item</th><th>Site-to-site VPN</th><th>Remote-access VPN</th></tr></thead>
+          <tbody>
+            <tr><td>Connects</td><td>Two networks (gateway ↔ gateway)</td><td>One device ↔ company gateway</td></tr>
+            <tr><td>Protocol</td><td>IPsec</td><td>Usually TLS (also IPsec)</td></tr>
+            <tr><td>Software on PCs</td><td>None — users unaware</td><td>VPN client (Cisco Secure Client / AnyConnect)</td></tr>
+            <tr><td>Lifetime</td><td>Permanent</td><td>On demand by the user</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>IPsec piece</th><th>Fact</th></tr></thead>
+          <tbody>
+            <tr><td>ESP (IP protocol 50)</td><td>Encryption + integrity + authentication — the one normally used</td></tr>
+            <tr><td>AH (IP protocol 51)</td><td>Integrity + authentication only, no encryption</td></tr>
+            <tr><td>IKE (UDP 500, NAT-T UDP 4500)</td><td>Negotiates keys (Diffie-Hellman) and security associations</td></tr>
+            <tr><td>GRE over IPsec</td><td>GRE carries multicast/broadcast (routing protocols); IPsec encrypts the GRE</td></tr>
+            <tr><td>DMVPN</td><td>Configure hub-and-spoke only; spokes build direct tunnels to each other dynamically</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>5. AAA (5.8)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-aaa">Function</th><th>Question</th><th>Example</th></tr></thead>
+          <tbody>
+            <tr><td>Authentication</td><td>Who are you?</td><td>Username + password / certificate</td></tr>
+            <tr><td>Authorization</td><td>What may you do?</td><td>Privilege 15, allowed commands, VLAN assignment</td></tr>
+            <tr><td>Accounting</td><td>What did you do?</td><td>Login times, commands entered</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Item</th><th id="term-radius">RADIUS</th><th id="term-tacacs">TACACS+</th></tr></thead>
+          <tbody>
+            <tr><td>Standard</td><td>Open (IETF)</td><td>Cisco</td></tr>
+            <tr><td>Transport</td><td>UDP 1812 auth, 1813 accounting</td><td>TCP 49</td></tr>
+            <tr><td>Encryption</td><td>Password only</td><td>Entire payload</td></tr>
+            <tr><td>AAA handling</td><td>Authentication + authorization combined</td><td>All three separate (per-command authorization)</td></tr>
+            <tr><td>Typical use</td><td>Network access (802.1X, VPN, Wi-Fi)</td><td>Device administration</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>Cisco ISE is a common AAA server that supports both protocols.</p></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <p>Secure R1's local access: hashed enable secret, local admin users, console and VTY with <code>login local</code>, timeouts and brute-force protection.</p>
+        <div class="cli-block" data-title="R1">
+<pre>R1(config)# enable algorithm-type scrypt secret Cisc0!Enable
+R1(config)# username admin privilege 15 algorithm-type scrypt secret Str0ng!Adm1n
+R1(config)# service password-encryption
+R1(config)# security passwords min-length 10
+R1(config)# login block-for 120 attempts 3 within 60
+R1(config)# line console 0
+R1(config-line)# login local
+R1(config-line)# exec-timeout 5 0
+R1(config-line)# line vty 0 15
+R1(config-line)# login local
+R1(config-line)# exec-timeout 10 0
+R1(config-line)# transport input ssh
+! SSH itself (hostname, ip domain-name, crypto key) is set up under objective 2.8</pre>
+        </div>
+        <p>Optional: central logins with TACACS+, falling back to the local user if the server is unreachable.</p>
+        <div class="cli-block" data-title="R1">
+<pre>R1(config)# aaa new-model
+R1(config)# tacacs server ISE1
+R1(config-server-tacacs)# address ipv4 10.0.0.50
+R1(config-server-tacacs)# key T4c4cs!Key
+R1(config-server-tacacs)# exit
+R1(config)# aaa authentication login default group tacacs+ local</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) How many different 4-character passwords can be made from lowercase letters only (a–z)?</p>
+          <div class="calc-field"><label for="c1">Combinations</label><input id="c1" type="text" data-answer="456976|456,976"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: 26<sup>4</sup> = 26 × 26 × 26 × 26 = <strong>456,976</strong>.</li>
+              <li>Method 2: 26<sup>2</sup> = 676, then 676<sup>2</sup> = <strong>456,976</strong> ✓. A computer tries that in well under a second.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) Allowing upper- AND lowercase letters (52 symbols) for the same 4-character password multiplies the combinations by how much?</p>
+          <div class="calc-field"><label for="c2">Times more</label><input id="c2" type="text" data-answer="16|16x"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: 52<sup>4</sup> = 7,311,616 ÷ 456,976 = <strong>16</strong>.</li>
+              <li>Method 2: (52 ÷ 26)<sup>4</sup> = 2<sup>4</sup> = <strong>16</strong> ✓. Adding one more character (26<sup>5</sup>) multiplies by 26 — length beats complexity.</li>
+            </ol>
+          </details>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>"service password-encryption secures passwords"</td><td>Type 7 is reversible; it only stops shoulder surfing.</td></tr>
+            <tr><td>Both enable password and secret: password wins</td><td>Secret wins.</td></tr>
+            <tr><td><code>login</code> vs <code>login local</code></td><td><code>login</code> uses the line password; <code>login local</code> uses usernames.</td></tr>
+            <tr><td>Password + security question = MFA</td><td>Same factor type twice.</td></tr>
+            <tr><td>RADIUS uses TCP / encrypts everything</td><td>UDP 1812/1813, password only. That's TACACS+ (TCP 49, full).</td></tr>
+            <tr><td>Plain IPsec carries OSPF</td><td>Needs GRE over IPsec (multicast).</td></tr>
+            <tr><td>Worm needs a user to click</td><td>That's a virus; worms spread by themselves.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>CIA; vulnerability → exploit → threat → mitigation.</li>
+          <li>Know every attack and social engineering name.</li>
+          <li>Awareness, training, physical access control.</li>
+          <li>Secrets (8/9) not passwords (0/7); <code>login local</code>; MFA = different factor types.</li>
+          <li>Site-to-site IPsec (GRE over IPsec, DMVPN) vs remote-access TLS client.</li>
+          <li>AAA = who/what/record; RADIUS for users, TACACS+ for admins.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain how an engineer's SSH login to a router works with TACACS+ AAA</strong> before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>When the engineer connects with SSH, the router sends the username and password to the TACACS+ server over TCP port 49, with the whole payload encrypted, to authenticate them. Because TACACS+ separates the AAA functions, the router can then ask the server whether each command the engineer types is authorised, and it sends accounting records of the session and commands so there is an audit trail. If no TACACS+ server is reachable, the method list falls back to the local username database so admins are not locked out.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <div data-render="videos" data-objectives="5.1 5.2 5.3 5.4 5.5 5.8"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jump straight to Jeremy's own quiz chapters:</p>
+        <div data-render="video-quizzes" data-objectives="5.1 5.2 5.3 5.4 5.5 5.8"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th colspan="2">Security fundamentals in 30 seconds</th></tr></thead>
+          <tbody>
+            <tr><td>Concepts</td><td>CIA · vulnerability / exploit / threat / mitigation</td></tr>
+            <tr><td>Attacks</td><td>DoS (SYN flood) · reflection/amplification · spoofing · MITM · recon · malware (virus/worm/trojan) · social engineering · passwords</td></tr>
+            <tr><td>Program</td><td>Awareness · training · physical access control</td></tr>
+            <tr><td>Passwords</td><td>Types 0 · 7 (weak) · 5 · 8 · 9 · secret wins · <code>login local</code> · <code>exec-timeout</code> · <code>login block-for</code></td></tr>
+            <tr><td>MFA</td><td>Know · have · are; certificates (PKI); biometrics</td></tr>
+            <tr><td>VPN</td><td>Site-to-site IPsec (ESP 50, IKE UDP 500) · GRE over IPsec · DMVPN · remote-access TLS client</td></tr>
+            <tr><td>AAA</td><td>RADIUS UDP 1812/1813 password-only · TACACS+ TCP 49 full encryption, separate AAA</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-5.6">5.6 ACLs</a></td><td>Mitigation and VTY access-class</td></tr>
+            <tr><td><a href="../index.html#obj-5.7">5.7 Layer 2 security</a></td><td>Stops spoofing and MITM on the LAN</td></tr>
+            <tr><td><a href="../index.html#obj-5.9">5.9 Wireless security</a></td><td>WPA2/3-Enterprise uses 802.1X + RADIUS</td></tr>
+            <tr><td><a href="../index.html#obj-2.8">2.8 Management access</a></td><td>SSH vs Telnet, TACACS+/RADIUS for admin logins</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <div data-render="practice-log" data-objectives="5.1 5.2 5.3 5.4 5.5 5.8"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard · CCNA 200-301</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="index.html" aria-current="page">Dashboard</a>
+        <a href="tools/analytics.html">Analytics</a>
+        <a href="tools/quiz.html">Quiz</a>
+        <a href="tools/mock-exam.html">Mock Exam</a>
+        <a href="tools/flashcards.html">Flashcards</a>
+        <a href="tools/subnet-practice.html">Subnet Practice</a>
+        <a href="tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+  <main>
+    <div class="container">
+      <section class="lesson-header">
+        <h1>CCNA 200-301 Study Dashboard</h1>
+        <p class="muted">Jeremy's IT Lab – Free CCNA 200-301 Complete Course · Exam date <strong data-stat="exam-date"></strong></p>
+        <div class="grid">
+          <div class="stat"><span class="value" data-stat="days-to-exam">–</span><span class="label">days until the exam</span></div>
+          <div class="stat"><span class="value" data-stat="streak">0</span><span class="label">day study streak (best <span data-stat="best-streak">0</span>)</span></div>
+          <div class="stat"><span class="value" data-stat="confident">0</span><span class="label">exam objectives rated confident</span></div>
+          <div class="stat"><span class="value" data-stat="readiness">0%</span><span class="label">weighted exam readiness</span></div>
+        </div>
+      </section>
+
+      <div class="box-tip">
+        <p><strong>Revision loop:</strong> read a deep-dive note → rate each objective (😟 / 🤔 / ✅) →
+          re-watch the linked Jeremy chapters for anything still 😟 or 🤔 → answer the practice questions → repeat.
+          Use the filter <em>"Weak or shaky"</em> below to see only what still needs work.</p>
+      </div>
+
+      <h2>Exam domains</h2>
+      <div class="grid">
+        <div class="card domain-d1 center">
+          <div class="progress-ring d1" data-value="0" data-label="D1" data-domain="D1"></div>
+          <p><span class="badge-d1">D1</span> Network Fundamentals</p>
+          <p class="muted small">Weight 20% · <span data-domain-acc="D1">no quiz data</span></p>
+          <p class="small"><a href="#domain-d1">View objectives &amp; videos &#8595;</a></p>
+        </div>
+        <div class="card domain-d2 center">
+          <div class="progress-ring d2" data-value="0" data-label="D2" data-domain="D2"></div>
+          <p><span class="badge-d2">D2</span> Network Access</p>
+          <p class="muted small">Weight 20% · <span data-domain-acc="D2">no quiz data</span></p>
+          <p class="small"><a href="#domain-d2">View objectives &amp; videos &#8595;</a></p>
+        </div>
+        <div class="card domain-d3 center">
+          <div class="progress-ring d3" data-value="0" data-label="D3" data-domain="D3"></div>
+          <p><span class="badge-d3">D3</span> IP Connectivity</p>
+          <p class="muted small">Weight 25% · <span data-domain-acc="D3">no quiz data</span></p>
+          <p class="small"><a href="#domain-d3">View objectives &amp; videos &#8595;</a></p>
+        </div>
+        <div class="card domain-d4 center">
+          <div class="progress-ring d4" data-value="0" data-label="D4" data-domain="D4"></div>
+          <p><span class="badge-d4">D4</span> IP Services</p>
+          <p class="muted small">Weight 10% · <span data-domain-acc="D4">no quiz data</span></p>
+          <p class="small"><a href="#domain-d4">View objectives &amp; videos &#8595;</a></p>
+        </div>
+        <div class="card domain-d5 center">
+          <div class="progress-ring d5" data-value="0" data-label="D5" data-domain="D5"></div>
+          <p><span class="badge-d5">D5</span> Security Fundamentals</p>
+          <p class="muted small">Weight 15% · <span data-domain-acc="D5">no quiz data</span></p>
+          <p class="small"><a href="#domain-d5">View objectives &amp; videos &#8595;</a></p>
+        </div>
+        <div class="card domain-d6 center">
+          <div class="progress-ring d6" data-value="0" data-label="D6" data-domain="D6"></div>
+          <p><span class="badge-d6">D6</span> Automation &amp; Programmability</p>
+          <p class="muted small">Weight 10% · <span data-domain-acc="D6">no quiz data</span></p>
+          <p class="small"><a href="#domain-d6">View objectives &amp; videos &#8595;</a></p>
+        </div>
+      </div>
+
+      <h2>📊 Strengths &amp; weaknesses</h2>
+      <div class="card" id="analytics-summary"></div>
+
+      <h2>Deep-dive notes (your hard topics)</h2>
+      <div class="grid" id="deep-dives"></div>
+
+      <h2 id="objectives-title">Exam objectives → Jeremy's videos</h2>
+      <p class="muted small">All 53 official CCNA v1.1 objectives. Each one links to the matching Jeremy's IT Lab videos;
+        open "chapters" to jump straight to the exact minute. Video mapping is my own judgement — tell me if one looks wrong.</p>
+      <div id="objectives"></div>
+
+      <h2>Tools</h2>
+      <div class="row">
+          <a class="btn btn-primary" href="website/index.html">Topic practice and understanding</a>
+          <a class="btn" href="tools/quiz.html">Quiz</a>
+          <a class="btn" href="tools/mock-exam.html">?? Mock Exam</a>
+          <a class="btn" href="tools/flashcards.html">Flashcards</a>
+          <a class="btn" href="tools/subnet-practice.html">Subnet Practice</a>
+          <a class="btn" href="tools/cheatsheet.html">Cheat Sheet</a>
+          <a class="btn" href="tools/revision-plan.html">Revision Plan</a>
+          <a class="btn" id="mega-lab" href="#" target="_blank" rel="noopener">🧪 Mega Lab</a>
+      </div>
+
+      <h2>Progress backup</h2>
+      <p class="muted">Progress lives in this browser only. Export it to back up or move between laptop and phone.</p>
+      <div class="row">
+        <button type="button" class="btn btn-primary" data-export>⬇ Export progress</button>
+        <button type="button" class="btn" data-import>⬆ Import progress</button>
+      </div>
+
+      <script>
+        document.addEventListener('DOMContentLoaded', function () {
+          var by = CCNA.stats.byDomain();
+          document.querySelectorAll('.progress-ring[data-domain]').forEach(function (r) {
+            var s = by[r.dataset.domain];
+            CCNA.setRing(r, s.accuracy === null ? 0 : s.accuracy * 100);
+          });
+          document.querySelectorAll('[data-domain-acc]').forEach(function (n) {
+            var s = by[n.dataset.domainAcc];
+            if (s.attempts) n.textContent = s.correct + '/' + s.attempts + ' correct';
+          });
+          // Domain card -> open that domain's objective list.
+          document.querySelectorAll('a[href^="#domain-"]').forEach(function (a) {
+            a.addEventListener('click', function () {
+              var block = document.querySelector(a.getAttribute('href'));
+              if (block) block.open = true;
+            });
+          });
+        });
+      </script>
+    </div>
+  </main>
+  <script src="data/bundle.js"></script>
+  <script src="assets/app.js"></script>
+  <script src="assets/dashboard.js"></script>
+  <script src="assets/analytics.js"></script>
+</body>
+</html>

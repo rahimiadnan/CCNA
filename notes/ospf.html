@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OSPF deep dive · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="ospf">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D3"></span> <span class="obj-id">3.4</span> Configure and verify single area OSPFv2</p>
+          <h1>OSPF single-area — deep dive</h1>
+          <p class="meta">
+            <span>🔥 Your hard topic</span>
+            <span>⏱ ~75 min read + 30–40 min lab</span>
+            <span>Jeremy: Day 26–28 + labs</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-3.4">⬅ Objective 3.4 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>OSPF is a link-state routing protocol.</strong> Every router builds the SAME map of the network (the LSDB) and calculates its own best paths with the SPF (Dijkstra) algorithm.</li>
+          <li><strong>Neighbors first.</strong> Routers say hello, agree on settings, then swap maps. The goal state is <code>FULL</code>.</li>
+          <li><strong>Router ID</strong> is the router's name tag in OSPF: manual → highest loopback → highest physical IP.</li>
+          <li><strong>On shared Ethernet a DR and BDR are elected</strong> (highest priority, then highest RID) to cut down the number of full adjacencies.</li>
+          <li><strong>Metric = cost</strong> = reference bandwidth ÷ interface bandwidth. The default reference (100 Mbps) makes all fast links cost 1 — a classic exam trap.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Domain 3 (IP Connectivity) is the BIGGEST domain: 25%. OSPF is its only dynamic routing protocol objective.</td></tr>
+            <tr><td>Question types</td><td>Read <code>show</code> output, pick the DR/BDR, calculate cost, find why neighbors are stuck, choose the right command.</td></tr>
+            <tr><td>Real life</td><td>OSPF is the most common IGP in enterprise networks. You will use it at work.</td></tr>
+            <tr><td>Links to other topics</td><td>Route selection (3.2: AD 110, longest prefix), wildcard masks (also ACLs, 5.6), default routes (3.3).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>A protocol that lets routers tell each other about their links, so each one can work out the best path to every network.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>Static routes do not scale and do not react when a link fails. OSPF learns routes and re-routes by itself.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>1) Say Hello and become neighbors. 2) Swap link information (LSAs). 3) Everyone has the same LSDB. 4) Each router runs SPF and puts the best routes in its routing table.</td></tr>
+            <tr><th scope="row">Real life?</th><td>Like every Rapid KL station master holding the same full LRT/MRT map, and each one working out the fastest way to every other station.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of the Klang Valley rail network (LRT, MRT, KTM, monorail).</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>OSPF term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>The full Klang Valley rail map that every station master keeps</td><td>LSDB (link-state database)</td><td>Every router in the area has an identical copy.</td></tr>
+            <tr><td>A notice: "Station Pasar Seni connects to KL Sentral, 2 minutes"</td><td>LSA</td><td>A small piece of the map, flooded to everyone.</td></tr>
+            <tr><td>Google Maps working out the fastest route</td><td>SPF / Dijkstra</td><td>Each router computes its own best path from the shared map.</td></tr>
+            <tr><td>Station masters checking in by walkie-talkie every 10 s; if silent for 40 s, the line is "down"</td><td>Hello 10 s / Dead 40 s</td><td>Keep-alive and failure detection.</td></tr>
+            <tr><td>Your MyKad number</td><td>Router ID</td><td>One unique ID per router. Two routers with the same ID = chaos.</td></tr>
+            <tr><td>Condo management office (JMB) on a shared floor: residents report to the office, the office tells everyone</td><td>DR (and BDR = assistant manager)</td><td>Avoids every resident updating every other resident.</td></tr>
+            <tr><td>KL Sentral — the central hub every line connects through</td><td>Area 0 (backbone)</td><td>In single-area OSPF everything lives in area 0.</td></tr>
+            <tr><td>The station that connects the rail network to KLIA Ekspres (outside network)</td><td>ASBR</td><td>Brings "outside" routes (e.g. the default route to the ISP) into OSPF.</td></tr>
+            <tr><td>Journey time on each track segment</td><td>Interface cost</td><td>Lower total = better path.</td></tr>
+            <tr><td>A speedometer that only goes up to 100 km/h — a car and a plane both read "max"</td><td>Default reference bandwidth 100 Mbps</td><td>100 Mbps, 1 Gbps and 10 Gbps all get cost 1.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3 id="key-terms">0. Key terms</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr id="term-ospf"><td><strong>OSPF</strong></td><td>Open Shortest Path First. Link-state IGP, AD 110, metric = cost. OSPFv2 = IPv4.</td></tr>
+            <tr id="term-lsa"><td><strong>LSA</strong></td><td>Link-State Advertisement: one piece of topology information, flooded to every router in the area.</td></tr>
+            <tr id="term-lsdb"><td><strong>LSDB</strong></td><td>Link-state database: all LSAs a router knows. Identical on every router in the area.</td></tr>
+            <tr id="term-spf"><td><strong>SPF</strong></td><td>Shortest Path First (Dijkstra) algorithm run on the LSDB to find the lowest-cost path to each network.</td></tr>
+            <tr id="term-dr"><td><strong>DR</strong></td><td>Designated Router: elected on a broadcast segment; everyone sends updates to it and it re-floods them.</td></tr>
+            <tr id="term-bdr"><td><strong>BDR</strong></td><td>Backup DR: also FULL with everyone; becomes DR if the DR fails.</td></tr>
+            <tr id="term-drother"><td><strong>DROther</strong></td><td>Any other router on the segment. FULL with DR/BDR, 2-Way with other DROthers.</td></tr>
+            <tr id="term-mtu"><td><strong>MTU</strong></td><td>Maximum Transmission Unit (1500 bytes on Ethernet). Compared in DBD packets; a mismatch stops neighbors at ExStart/Exchange.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>1. Link-state in 4 steps</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Step</th><th>What happens</th><th>Packet</th></tr></thead>
+          <tbody>
+            <tr><td>1. Find neighbors</td><td>Send Hellos out OSPF-enabled interfaces to 224.0.0.5</td><td>Hello</td></tr>
+            <tr><td>2. Exchange maps</td><td>Describe your LSDB, ask for missing pieces, send them, acknowledge</td><td>DBD, LSR, LSU, LSAck</td></tr>
+            <tr><td>3. Same LSDB</td><td>All routers in the area now have identical LSDBs</td><td>—</td></tr>
+            <tr><td>4. Calculate</td><td>Run SPF; best routes go into the routing table with AD 110</td><td>—</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="packet-types">2. The 5 packet types</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Type</th><th>Name</th><th>Job</th><th>Used in state</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>Hello</td><td>Find and keep neighbors; carries timers, area, priority, DR/BDR</td><td>All (Down → 2-Way, then keep-alive)</td></tr>
+            <tr><td>2</td><td>DBD (Database Description)</td><td>"Table of contents" of the LSDB; also decides master/slave</td><td>ExStart, Exchange</td></tr>
+            <tr><td>3</td><td>LSR (Link-State Request)</td><td>"Please send me these LSAs"</td><td>Loading</td></tr>
+            <tr><td>4</td><td>LSU (Link-State Update)</td><td>Carries the actual LSAs</td><td>Loading, and any time the topology changes</td></tr>
+            <tr><td>5</td><td>LSAck</td><td>"Got your LSU"</td><td>After every LSU</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="term-router-id">3. Router ID (RID)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Order</th><th>Source</th><th>Note</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td><code>router-id A.B.C.D</code></td><td>Best practice. Any unique 32-bit dotted value.</td></tr>
+            <tr><td>2</td><td>Highest loopback IP</td><td>Loopbacks never go down, so they make a stable RID.</td></tr>
+            <tr><td>3</td><td>Highest IP on an up physical interface</td><td>Used only if there is no loopback.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-trap"><p>Changing the RID does nothing until you run <code>clear ip ospf process</code> (or reload).</p></div>
+
+        <h3>4. Neighbor states (the journey to FULL)</h3>
+        <div class="stepper" aria-label="OSPF neighbor states step by step">
+          <svg viewBox="0 0 700 220" role="img" aria-label="Two routers, R1 and R2, and the OSPF neighbor state track">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" style="fill: var(--yellow)"></path>
+              </marker>
+            </defs>
+            <g>
+              <rect x="30" y="25" width="110" height="60" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect>
+              <text x="85" y="50" text-anchor="middle" font-size="18" font-weight="700">R1</text>
+              <text x="85" y="72" text-anchor="middle" font-size="12">RID 1.1.1.1</text>
+              <rect x="560" y="25" width="110" height="60" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect>
+              <text x="615" y="50" text-anchor="middle" font-size="18" font-weight="700">R2</text>
+              <text x="615" y="72" text-anchor="middle" font-size="12">RID 2.2.2.2</text>
+            </g>
+            <line data-step="1 3 4 5 6" x1="150" y1="42" x2="550" y2="42" style="stroke: var(--yellow); stroke-width: 3" marker-end="url(#arrow)"></line>
+            <line data-step="2 4 5 6" x1="550" y1="70" x2="150" y2="70" style="stroke: var(--yellow); stroke-width: 3" marker-end="url(#arrow)"></line>
+            <text data-step="1 2 3" x="215" y="105" text-anchor="middle" font-size="14">Hello</text>
+            <text data-step="4 5" x="330" y="105" text-anchor="middle" font-size="14">DBD</text>
+            <text data-step="6" x="465" y="105" text-anchor="middle" font-size="14">LSR / LSU / LSAck</text>
+            <g font-size="13" text-anchor="middle">
+              <g data-step="1"><rect x="10" y="140" width="88" height="44" rx="8" style="fill: var(--surface-2); stroke: var(--yellow)"></rect><text x="54" y="167">Down</text></g>
+              <g data-step="2"><rect x="108" y="140" width="88" height="44" rx="8" style="fill: var(--surface-2); stroke: var(--yellow)"></rect><text x="152" y="167">Init</text></g>
+              <g data-step="3"><rect x="206" y="140" width="88" height="44" rx="8" style="fill: var(--surface-2); stroke: var(--yellow)"></rect><text x="250" y="167">2-Way</text></g>
+              <g data-step="4"><rect x="304" y="140" width="88" height="44" rx="8" style="fill: var(--surface-2); stroke: var(--yellow)"></rect><text x="348" y="167">ExStart</text></g>
+              <g data-step="5"><rect x="402" y="140" width="88" height="44" rx="8" style="fill: var(--surface-2); stroke: var(--yellow)"></rect><text x="446" y="167">Exchange</text></g>
+              <g data-step="6"><rect x="500" y="140" width="88" height="44" rx="8" style="fill: var(--surface-2); stroke: var(--yellow)"></rect><text x="544" y="167">Loading</text></g>
+              <g data-step="7"><rect x="598" y="140" width="92" height="44" rx="8" style="fill: rgba(var(--green-rgb), .25); stroke: var(--green)"></rect><text x="644" y="167">Full ✓</text></g>
+            </g>
+          </svg>
+          <ol class="stepper-steps">
+            <li><strong>Down.</strong> R1 enables OSPF on the interface and sends a <strong>Hello</strong> to 224.0.0.5. It knows no neighbors yet.</li>
+            <li><strong>Init.</strong> R2 receives R1's Hello and puts R1 in <strong>Init</strong> ("I heard you"). R2 replies with a Hello that lists R1's RID.</li>
+            <li><strong>2-Way.</strong> R1 sees its own RID inside R2's Hello → two-way communication confirmed. On Ethernet the <strong>DR/BDR election</strong> happens here. Two DROthers stop here — that is normal.</li>
+            <li><strong>ExStart.</strong> The two routers decide who is <strong>master</strong> (higher RID) and who is slave, using empty DBD packets. <em>Stuck here or in Exchange? → think MTU mismatch.</em></li>
+            <li><strong>Exchange.</strong> They send <strong>DBD</strong> packets: a "table of contents" of the LSAs in each LSDB.</li>
+            <li><strong>Loading.</strong> Each router asks for LSAs it is missing (<strong>LSR</strong>), receives them (<strong>LSU</strong>) and confirms (<strong>LSAck</strong>).</li>
+            <li><strong>Full.</strong> Both LSDBs are identical. SPF runs, routes are installed. Hellos keep flowing every 10 s to keep the adjacency alive.</li>
+          </ol>
+        </div>
+        <div class="box-memorize"><p>Mnemonic: <strong>D</strong>o <strong>I</strong> <strong>T</strong>ake <strong>E</strong>xtra <strong>E</strong>xams <strong>L</strong>ike <strong>F</strong>un? → Down, Init, Two-Way, ExStart, Exchange, Loading, Full.</p></div>
+
+        <h3>5. What must match to become neighbors</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Setting</th><th>Rule</th><th>If wrong</th></tr></thead>
+          <tbody>
+            <tr><td>Area ID</td><td>Must match</td><td>No neighbor</td></tr>
+            <tr><td>Subnet / mask</td><td>Must match</td><td>No neighbor</td></tr>
+            <tr><td>Hello &amp; Dead timers</td><td>Must match</td><td>No neighbor</td></tr>
+            <tr><td>Authentication</td><td>Must match</td><td>No neighbor</td></tr>
+            <tr><td>Stub area flag</td><td>Must match</td><td>No neighbor</td></tr>
+            <tr><td>MTU</td><td>Should match</td><td>Neighbor stuck in ExStart/Exchange</td></tr>
+            <tr><td>Network type</td><td>Should match</td><td>Mismatch (e.g. point-to-point vs broadcast) = can reach FULL but routes are missing</td></tr>
+            <tr><td>Router ID</td><td>Must be <strong>unique</strong></td><td>Adjacency / LSDB problems</td></tr>
+            <tr><td>Passive interface</td><td>Must NOT be passive</td><td>No Hellos sent → no neighbor</td></tr>
+            <tr><td>Process ID</td><td><strong>Can differ</strong></td><td>No problem</td></tr>
+            <tr><td>Cost</td><td>Can differ</td><td>No problem (only path choice)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>6. Network types and the DR/BDR</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th></th><th>Broadcast</th><th>Point-to-point</th><th>Non-broadcast (NBMA)</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Default on</th><td>Ethernet</td><td>Serial (HDLC, PPP)</td><td>Legacy Frame Relay</td></tr>
+            <tr><th scope="row">DR/BDR election</th><td class="yes">Yes</td><td class="no">No</td><td class="yes">Yes</td></tr>
+            <tr><th scope="row">Hello / Dead</th><td>10 / 40 s</td><td>10 / 40 s</td><td>30 / 120 s</td></tr>
+            <tr><th scope="row">Neighbors found by</th><td>Multicast 224.0.0.5</td><td>Multicast 224.0.0.5</td><td>Manual <code>neighbor</code> command (unicast)</td></tr>
+            <tr><th scope="row">Neighbor state in show</th><td>FULL/DR, FULL/BDR, 2WAY/DROTHER…</td><td>FULL/ - (priority shows 0)</td><td>FULL/DR …</td></tr>
+            <tr><th scope="row">Change with</th><td><code>ip ospf network broadcast</code></td><td><code>ip ospf network point-to-point</code></td><td><code>ip ospf network non-broadcast</code></td></tr>
+            <tr><th scope="row">Exam priority</th><td>High</td><td>High</td><td>Low — know the timers only</td></tr>
+          </tbody>
+        </table></div>
+
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>DR/BDR rule</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Who wins</td><td>Highest interface priority (default 1, 0–255). Tie → highest Router ID.</td></tr>
+            <tr><td>Priority 0</td><td>Never DR or BDR (still a normal OSPF router).</td></tr>
+            <tr><td>Preemption</td><td><strong>None.</strong> A better router that joins later waits until the DR/BDR fails or OSPF is reset.</td></tr>
+            <tr><td>If DR fails</td><td>BDR becomes DR, then a new BDR is elected.</td></tr>
+            <tr><td>Adjacencies</td><td>Everyone is FULL with DR and BDR. DROther ↔ DROther = 2-Way.</td></tr>
+            <tr><td>Multicast</td><td>DROthers send updates to <strong>224.0.0.6</strong> (DR/BDR). DR floods to <strong>224.0.0.5</strong> (all).</td></tr>
+            <tr><td>Per segment</td><td>The DR is chosen per <em>interface/segment</em>, not per router. One router can be DR on one link and DROther on another.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="lsa-types">7. LSA types (CCNA level)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Type</th><th>Name</th><th>Created by</th><th>Describes</th><th>Flooded</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>Router LSA</td><td>Every router</td><td>The router itself: its interfaces, their costs, its neighbors</td><td>Inside its area</td></tr>
+            <tr><td>2</td><td>Network LSA</td><td>The DR only</td><td>A broadcast segment and the routers attached to it</td><td>Inside its area</td></tr>
+            <tr><td>5</td><td>AS External LSA</td><td>An ASBR</td><td>Routes from outside OSPF, e.g. the default route from <code>default-information originate</code></td><td>Whole OSPF domain</td></tr>
+          </tbody>
+        </table></div>
+        <p class="small muted">Type 3 (Summary LSA, created by ABRs between areas) belongs to multi-area OSPF — beyond the single-area objective.</p>
+
+        <h3 id="router-types">8. OSPF router types</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Type</th><th>Definition</th><th>In our example</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Internal</strong></td><td>All interfaces in the same area</td><td>R1–R5 (all in area 0)</td></tr>
+            <tr><td><strong>Backbone</strong></td><td>At least one interface in area 0</td><td>R1–R5</td></tr>
+            <tr id="term-abr"><td><strong>ABR</strong> (Area Border Router)</td><td>Interfaces in area 0 AND another area</td><td>None (single area)</td></tr>
+            <tr id="term-asbr"><td><strong>ASBR</strong> (Autonomous System Boundary Router)</td><td>Injects external routes into OSPF</td><td><strong>R1</strong> — because of <code>default-information originate</code></td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>One router can be several types at once: R1 is Internal + Backbone + ASBR.</p></div>
+
+        <h3 id="term-reference-bandwidth">9. Cost and reference bandwidth</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Interface speed</th><th>Cost (ref 100 Mbps — default)</th><th>Cost (ref 10 000 Mbps)</th></tr></thead>
+          <tbody>
+            <tr><td>10 Mbps</td><td>100 ÷ 10 = 10</td><td>10 000 ÷ 10 = 1000</td></tr>
+            <tr><td>100 Mbps</td><td>100 ÷ 100 = 1</td><td>10 000 ÷ 100 = 100</td></tr>
+            <tr><td>1 Gbps</td><td>100 ÷ 1000 = 0.1 → minimum 1</td><td>10 000 ÷ 1000 = 10</td></tr>
+            <tr><td>10 Gbps</td><td>100 ÷ 10 000 = 0.01 → minimum 1</td><td>10 000 ÷ 10 000 = 1</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Way to change cost</th><th>Command (mode)</th><th>Effect</th></tr></thead>
+          <tbody>
+            <tr><td>Reference bandwidth</td><td><code>auto-cost reference-bandwidth 10000</code> (router, <strong>Mbps</strong>)</td><td>Recalculates every interface. Set the same on ALL routers.</td></tr>
+            <tr><td>Direct cost</td><td><code>ip ospf cost 50</code> (interface)</td><td>Overrides the formula for that interface.</td></tr>
+            <tr><td>Bandwidth value</td><td><code>bandwidth 10000</code> (interface, <strong>kbps</strong>)</td><td>Changes the number used in the formula. Does NOT change real speed. Also affects EIGRP/QoS — avoid for this purpose.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-memorize"><p>Route cost = sum of the costs of the <strong>outgoing</strong> interfaces from the router to the destination network, including the interface on the last router that connects to that network. Decimals are rounded <strong>down</strong>, minimum 1.</p></div>
+
+        <h3 id="term-ecmp">10. ECMP — equal-cost load balancing</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>When</td><td>Two or more OSPF paths to the same prefix with the SAME total cost</td></tr>
+            <tr><td>Default</td><td>OSPF installs up to <strong>4</strong> equal-cost paths</td></tr>
+            <tr><td>Change</td><td><code>maximum-paths 8</code> (router config)</td></tr>
+            <tr><td>What you see</td><td>One prefix, several <code>via</code> lines with the same [110/cost]</td></tr>
+          </tbody>
+        </table></div>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show ip route ospf
+O     192.168.4.0/24 [110/20] via 10.0.12.2, 00:01:10, GigabitEthernet0/0
+                     [110/20] via 10.0.13.3, 00:01:10, GigabitEthernet0/1</pre>
+        </div>
+
+        <h3 id="term-passive-interface">11. Passive interfaces</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>What it does</td><td>Stops Hellos on the interface → no neighbors can form there</td></tr>
+            <tr><td>What it does NOT do</td><td>Does not stop advertising the subnet; does not shut the interface</td></tr>
+            <tr><td>Use on</td><td>LAN interfaces with only end hosts; loopbacks (optional, good habit)</td></tr>
+            <tr><td>Never use on</td><td>Router-to-router (transit) links</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <h3>Configuration example</h3>
+        <div class="cli-block" data-title="R1">
+<pre>! G0/0 = 10.0.12.1/30 to R5 (point-to-point) · G0/1 = 10.0.123.1/24 shared LAN with R2-R4
+! G0/2 = 192.168.1.1/24 user LAN · G0/3 = 203.0.113.2/30 to ISP (not in OSPF)
+R1(config)# interface g0/3
+R1(config-if)# ip address 203.0.113.2 255.255.255.252
+R1(config-if)# no shutdown
+R1(config-if)# exit
+R1(config)# ip route 0.0.0.0 0.0.0.0 203.0.113.1
+R1(config)# interface loopback0
+R1(config-if)# ip address 1.1.1.1 255.255.255.255
+R1(config-if)# exit
+R1(config)# router ospf 1
+R1(config-router)# router-id 1.1.1.1
+R1(config-router)# auto-cost reference-bandwidth 10000
+R1(config-router)# network 10.0.12.0 0.0.0.3 area 0
+R1(config-router)# network 10.0.123.0 0.0.0.255 area 0
+R1(config-router)# network 192.168.1.0 0.0.0.255 area 0
+R1(config-router)# network 1.1.1.1 0.0.0.0 area 0
+R1(config-router)# passive-interface g0/2
+! optional, good habit: a loopback never has OSPF neighbors
+R1(config-router)# passive-interface loopback0
+R1(config-router)# default-information originate
+R1(config-router)# exit
+R1(config)# interface g0/0
+R1(config-if)# ip ospf network point-to-point
+! R5 G0/0 must ALSO use "ip ospf network point-to-point" (network type should match)</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><code>ip route 0.0.0.0 0.0.0.0 203.0.113.1</code></td><td>Next hop 203.0.113.1 is on G0/3's /30 (203.0.113.0–.3), so the static default route installs.</td></tr>
+            <tr><td><code>default-information originate</code></td><td>Advertises that default route into OSPF (as a Type 5 LSA). Works only because the route above is in the table. R1 becomes an ASBR.</td></tr>
+            <tr><td>G0/3 has no <code>network</code> statement</td><td>The ISP link is not part of OSPF — we never want to form an adjacency with the ISP.</td></tr>
+            <tr><td><code>ip ospf network point-to-point</code> on G0/0</td><td>No DR/BDR on the R1–R5 link. R5 G0/0 needs the same command.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p><code>network X wildcard area 0</code> does not "advertise network X". It means: <em>enable OSPF on every interface whose IP falls in this range</em>; OSPF then advertises those interfaces' real subnets. <code>network 1.1.1.1 0.0.0.0</code> = exactly that one IP.</p></div>
+
+        <p>Alternative: enable OSPF per interface (no <code>network</code> command):</p>
+        <div class="cli-block" data-title="R1">
+<pre>R1(config)# interface g0/0
+R1(config-if)# ip ospf 1 area 0</pre>
+        </div>
+
+        <h3>Command reference</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h3>Reading <code>show ip ospf neighbor</code></h3>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show ip ospf neighbor
+
+Neighbor ID     Pri   State           Dead Time   Address         Interface
+2.2.2.2           1   FULL/DR         00:00:35    10.0.123.2      GigabitEthernet0/1
+3.3.3.3           1   FULL/BDR        00:00:38    10.0.123.3      GigabitEthernet0/1
+4.4.4.4           1   2WAY/DROTHER    00:00:33    10.0.123.4      GigabitEthernet0/1
+5.5.5.5           0   FULL/  -        00:00:39    10.0.12.2       GigabitEthernet0/0</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line / column</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>Neighbor ID</td><td>The neighbor's <strong>Router ID</strong> (not its interface IP).</td></tr>
+            <tr><td>Pri</td><td>Neighbor's OSPF priority on that link.</td></tr>
+            <tr><td><code>FULL/DR</code></td><td>2.2.2.2 is the DR on G0/1, and R1 is fully adjacent with it.</td></tr>
+            <tr><td><code>FULL/BDR</code></td><td>3.3.3.3 is the BDR; also FULL.</td></tr>
+            <tr><td><code>2WAY/DROTHER</code></td><td>4.4.4.4 is a DROther and so is R1 → they stay 2-Way. <strong>Normal.</strong></td></tr>
+            <tr><td><code>0  FULL/  -</code></td><td>5.5.5.5 is on a point-to-point link (G0/0): no DR/BDR roles, and the priority shows 0.</td></tr>
+            <tr><td>Dead Time</td><td>Counts down from 40 s; reset every time a Hello arrives (~every 10 s).</td></tr>
+            <tr><td>Address / Interface</td><td>Neighbor's interface IP and our local interface to reach it.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p><strong>Why is 2.2.2.2 the DR when 4.4.4.4 has the highest RID?</strong> All priorities are 1, so in a fresh election 4.4.4.4 would win. But 2.2.2.2 and 3.3.3.3 were up first and were already DR and BDR when 4.4.4.4 joined. DR election is <strong>non-preemptive</strong>, so 4.4.4.4 became a DROther. It only gets a chance if the DR or BDR fails, or OSPF is reset on the segment.</p></div>
+
+        <h3>Reading <code>show ip ospf interface</code></h3>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show ip ospf interface g0/1
+GigabitEthernet0/1 is up, line protocol is up
+  Internet Address 10.0.123.1/24, Area 0, Attached via Network Statement
+  Process ID 1, Router ID 1.1.1.1, Network Type BROADCAST, Cost: 10
+  Transmit Delay is 1 sec, State DROTHER, Priority 1
+  Designated Router (ID) 2.2.2.2, Interface address 10.0.123.2
+  Backup Designated router (ID) 3.3.3.3, Interface address 10.0.123.3
+  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5
+    Hello due in 00:00:04
+  Neighbor Count is 3, Adjacent neighbor count is 2
+    Adjacent with neighbor 2.2.2.2  (Designated Router)
+    Adjacent with neighbor 3.3.3.3  (Backup Designated Router)
+! (output trimmed)</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line</th><th>What it tells you</th></tr></thead>
+          <tbody>
+            <tr><td><code>up, line protocol is up</code></td><td>Layer 1/2 OK — first thing to check when neighbors fail.</td></tr>
+            <tr><td><code>Area 0, Attached via Network Statement</code></td><td>Area (must match the neighbor) and HOW OSPF was enabled (network command vs <code>ip ospf</code> interface command).</td></tr>
+            <tr><td><code>Router ID 1.1.1.1</code></td><td>The RID in use right now.</td></tr>
+            <tr><td><code>Network Type BROADCAST, Cost: 10</code></td><td>Network type (must match) and cost (10 = 10 000 ÷ 1000 → ref bandwidth was raised).</td></tr>
+            <tr><td><code>State DROTHER, Priority 1</code></td><td>R1's own role and priority on this segment.</td></tr>
+            <tr><td><code>Designated Router (ID) 2.2.2.2</code> / <code>Backup … 3.3.3.3</code></td><td>Who the DR and BDR are, with their interface IPs.</td></tr>
+            <tr><td><code>Hello 10, Dead 40</code></td><td>Timers — compare with the neighbor's output when troubleshooting.</td></tr>
+            <tr><td><code>Neighbor Count is 3, Adjacent neighbor count is 2</code></td><td>3 neighbors, FULL with 2 (DR + BDR). Matches <code>Nbrs F/C 2/3</code> in the brief output.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Reading <code>show ip route ospf</code></h3>
+        <div class="cli-block" data-title="R2" data-copy="all">
+<pre>R2# show ip route ospf
+Gateway of last resort is 10.0.123.1 to network 0.0.0.0
+
+O*E2  0.0.0.0/0 [110/1] via 10.0.123.1, 00:05:12, GigabitEthernet0/1
+      1.0.0.0/32 is subnetted, 1 subnets
+O        1.1.1.1 [110/11] via 10.0.123.1, 00:12:41, GigabitEthernet0/1
+O     192.168.1.0/24 [110/20] via 10.0.123.1, 00:12:41, GigabitEthernet0/1</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Part</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>O</code></td><td>Learned by OSPF (intra-area).</td></tr>
+            <tr><td><code>O*E2</code></td><td><code>*</code> = candidate default; <code>E2</code> = external type 2 (from R1's <code>default-information originate</code>). E2 metric does not grow hop by hop.</td></tr>
+            <tr><td><code>[110/20]</code></td><td>[AD / metric] → AD 110, total cost 20 (R2's G0/1 = 10 + R1's G0/2 LAN = 10, with ref 10 000).</td></tr>
+            <tr><td><code>via 10.0.123.1</code></td><td>Next-hop IP.</td></tr>
+            <tr><td><code>00:12:41</code></td><td>How long the route has been in the table.</td></tr>
+            <tr><td><code>1.1.1.1 … /32</code></td><td>Loopbacks are advertised as /32 host routes by default. Cost 11 = R2's G0/1 (10) + R1's loopback (1).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="troubleshooting">Troubleshooting flowchart: neighbor not forming?</h3>
+        <div class="flowchart">
+          <svg viewBox="0 0 760 720" role="img" aria-label="Flowchart: checks to run when an OSPF neighbor does not form">
+            <defs>
+              <marker id="fc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" style="fill: var(--muted)"></path>
+              </marker>
+            </defs>
+            <g font-size="14">
+              <g><rect x="20" y="20" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="43" font-weight="700">1. Interface up/up?</text><text x="36" y="63" font-size="12">show ip interface brief</text></g>
+              <g><rect x="20" y="98" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="121" font-weight="700">2. OSPF enabled on the interface?</text><text x="36" y="141" font-size="12">show ip ospf interface brief</text></g>
+              <g><rect x="20" y="176" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="199" font-weight="700">3. Interface passive?</text><text x="36" y="219" font-size="12">show ip protocols → Passive Interface(s)</text></g>
+              <g><rect x="20" y="254" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="277" font-weight="700">4. Same subnet and same area?</text><text x="36" y="297" font-size="12">show ip ospf interface (both routers)</text></g>
+              <g><rect x="20" y="332" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="355" font-weight="700">5. Hello/Dead timers and authentication match?</text><text x="36" y="375" font-size="12">show ip ospf interface (both routers)</text></g>
+              <g><rect x="20" y="410" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="433" font-weight="700">6. Router IDs unique?</text><text x="36" y="453" font-size="12">show ip protocols (both routers)</text></g>
+              <g><rect x="20" y="488" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="511" font-weight="700">7. Stuck in ExStart / Exchange?</text><text x="36" y="531" font-size="12">show ip ospf neighbor</text></g>
+              <g><rect x="20" y="566" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="589" font-weight="700">8. FULL, but routes missing?</text><text x="36" y="609" font-size="12">show ip route ospf</text></g>
+              <g><rect x="20" y="644" width="400" height="54" rx="8" style="fill: rgba(var(--green-rgb), .2); stroke: var(--green); stroke-width: 2"></rect><text x="36" y="676" font-weight="700">✓ FULL and routes installed</text></g>
+            </g>
+            <g font-size="13">
+              <g><rect x="480" y="20" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="43">Cable, speed/duplex,</text><text x="494" y="62"><tspan font-family="monospace">no shutdown</tspan></text></g>
+              <g><rect x="480" y="98" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="121">Fix network wildcard</text><text x="494" y="140">or <tspan font-family="monospace">ip ospf 1 area 0</tspan></text></g>
+              <g><rect x="480" y="176" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="208"><tspan font-family="monospace">no passive-interface X</tspan></text></g>
+              <g><rect x="480" y="254" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="286">Fix IP / mask or area ID</text></g>
+              <g><rect x="480" y="332" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="364">Make timers / auth identical</text></g>
+              <g><rect x="480" y="410" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="433">New <tspan font-family="monospace">router-id</tspan> +</text><text x="494" y="452"><tspan font-family="monospace">clear ip ospf process</tspan></text></g>
+              <g><rect x="480" y="488" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="520">MTU mismatch → match MTU</text></g>
+              <g><rect x="480" y="566" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="589">Network type mismatch →</text><text x="494" y="608">same type on both ends</text></g>
+            </g>
+            <g style="stroke: var(--muted); stroke-width: 2" marker-end="url(#fc-arrow)">
+              <line x1="220" y1="74" x2="220" y2="96"></line>
+              <line x1="220" y1="152" x2="220" y2="174"></line>
+              <line x1="220" y1="230" x2="220" y2="252"></line>
+              <line x1="220" y1="308" x2="220" y2="330"></line>
+              <line x1="220" y1="386" x2="220" y2="408"></line>
+              <line x1="220" y1="464" x2="220" y2="486"></line>
+              <line x1="220" y1="542" x2="220" y2="564"></line>
+              <line x1="220" y1="620" x2="220" y2="642"></line>
+              <line x1="420" y1="47" x2="478" y2="47"></line>
+              <line x1="420" y1="125" x2="478" y2="125"></line>
+              <line x1="420" y1="203" x2="478" y2="203"></line>
+              <line x1="420" y1="281" x2="478" y2="281"></line>
+              <line x1="420" y1="359" x2="478" y2="359"></line>
+              <line x1="420" y1="437" x2="478" y2="437"></line>
+              <line x1="420" y1="515" x2="478" y2="515"></line>
+              <line x1="420" y1="593" x2="478" y2="593"></line>
+            </g>
+            <g font-size="12" font-weight="700">
+              <text x="228" y="90">Yes</text><text x="430" y="40">No</text>
+              <text x="228" y="168">Yes</text><text x="430" y="118">No</text>
+              <text x="228" y="246">No</text><text x="430" y="196">Yes</text>
+              <text x="228" y="324">Yes</text><text x="430" y="274">No</text>
+              <text x="228" y="402">Yes</text><text x="430" y="352">No</text>
+              <text x="228" y="480">Yes</text><text x="430" y="430">No</text>
+              <text x="228" y="558">No</text><text x="430" y="508">Yes</text>
+              <text x="228" y="636">No</text><text x="430" y="586">Yes</text>
+            </g>
+          </svg>
+        </div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) Router ID. R1 has no <code>router-id</code> command. Interfaces: G0/0 192.168.100.1, G0/1 203.0.113.254, Loopback0 1.1.1.1, Loopback1 10.10.10.10. What is the RID?</p>
+          <div class="calc-field"><label for="c1">Router ID</label><input id="c1" type="text" data-answer="10.10.10.10"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Step 1 — Is there a <code>router-id</code> command? <strong>No</strong> → go to step 2.</li>
+              <li>Step 2 — Are there loopbacks? <strong>Yes</strong>: 1.1.1.1 and 10.10.10.10 → compare only these two.</li>
+              <li>Compare in decimal, octet by octet, left to right. Octet 1: 10 vs 1 → 10 is bigger → <strong>10.10.10.10</strong> wins. (No need to look at the other octets.)</li>
+              <li>We stop here. Physical IPs (even 203.0.113.254, the highest of all) are only used when there is NO loopback.</li>
+              <li>Check (second method): sort the loopbacks as you would sort dates — first octet first: 1.x.x.x &lt; 10.x.x.x → highest = 10.10.10.10 ✓.</li>
+            </ol>
+            <div class="box-tip"><p>Shortcut: "Manual → Loopback → Physical". Do not even look at physical IPs if a loopback exists. No binary needed — compare octet by octet in decimal.</p></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) DR / BDR. Four routers on one switch start OSPF together.</p>
+          <div class="table-wrap"><table class="compare-table">
+            <thead><tr><th>Router</th><th>Priority</th><th>Router ID</th></tr></thead>
+            <tbody>
+              <tr><td>R1</td><td>1</td><td>1.1.1.1</td></tr>
+              <tr><td>R2</td><td>1</td><td>2.2.2.2</td></tr>
+              <tr><td>R3</td><td>0</td><td>3.3.3.3</td></tr>
+              <tr><td>R4</td><td>1</td><td>4.4.4.4</td></tr>
+            </tbody>
+          </table></div>
+          <div class="calc-field"><label for="c2a">DR</label><input id="c2a" type="text" data-answer="R4"></div>
+          <div class="calc-field"><label for="c2b">BDR</label><input id="c2b" type="text" data-answer="R2"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Remove routers with priority 0 → R3 is out (can never be DR/BDR).</li>
+              <li>Highest priority among R1, R2, R4? All are 1 → tie.</li>
+              <li>Tie-break by highest RID, octet by octet: 4.4.4.4 (R4) &gt; 2.2.2.2 (R2) &gt; 1.1.1.1 (R1).</li>
+              <li><strong>DR = R4, BDR = R2.</strong> R1 and R3 are DROthers.</li>
+              <li>Check: R1 will be FULL with R4 and R2, and 2-Way with R3.</li>
+            </ol>
+            <div class="box-trap"><p>If R4 had booted 5 minutes later, it would NOT take over — the election is non-preemptive. The first eligible routers online win.</p></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">3) Path cost. Reference bandwidth is <code>10000</code> (10 Gbps) on all routers. R1 wants to reach 192.168.4.0/24 on R4's G0/2 (1 Gbps).<br>
+            Path A: R1 G0/0 (1 Gbps) → R2 G0/1 (100 Mbps) → R4 G0/2 (1 Gbps).<br>
+            Path B: R1 Te0/1 (10 Gbps) → R3 G0/0 (1 Gbps) → R5 G0/0 (1 Gbps) → R4 G0/2 (1 Gbps).</p>
+          <div class="calc-field"><label for="c3a">Cost of path A</label><input id="c3a" type="text" data-answer="120"></div>
+          <div class="calc-field"><label for="c3b">Cost of path B</label><input id="c3b" type="text" data-answer="31"></div>
+          <div class="calc-field"><label for="c3c">Best path (A or B)</label><input id="c3c" type="text" data-answer="B"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Cost of each interface type = reference ÷ bandwidth (both in Mbps), decimals rounded down, minimum 1:
+                <div class="table-wrap"><table class="compare-table">
+                  <thead><tr><th>Interface</th><th>Division</th><th>Exact</th><th>Rounded</th></tr></thead>
+                  <tbody>
+                    <tr><td>10 Gbps</td><td>10 000 ÷ 10 000</td><td>1</td><td><strong>1</strong></td></tr>
+                    <tr><td>1 Gbps</td><td>10 000 ÷ 1 000</td><td>10</td><td><strong>10</strong></td></tr>
+                    <tr><td>100 Mbps</td><td>10 000 ÷ 100</td><td>100</td><td><strong>100</strong></td></tr>
+                  </tbody>
+                </table></div>
+              </li>
+              <li>Path A outgoing interfaces: 10 (R1 1G) + 100 (R2 100M) + 10 (R4 LAN 1G) = <strong>120</strong>.</li>
+              <li>Path B outgoing interfaces: 1 (R1 10G) + 10 (R3 1G) + 10 (R5 1G) + 10 (R4 LAN 1G) = <strong>31</strong>.</li>
+              <li>Lowest cost wins → <strong>Path B (31)</strong>, even though it has more hops.</li>
+              <li>Second method (check): count interfaces by type. A = two 1G + one 100M = 2 × 10 + 100 = 120 ✓. B = one 10G + three 1G = 1 + 3 × 10 = 31 ✓.</li>
+              <li>Trap check — with the DEFAULT reference (100 Mbps): 1 Gbps → 100 ÷ 1000 = 0.1 → rounded to the minimum 1; 10 Gbps → 0.01 → 1; 100 Mbps → 100 ÷ 100 = 1. So A = 1 + 1 + 1 = 3 and B = 1 + 1 + 1 + 1 = 4 → OSPF would pick the slower path A! That is why you raise the reference bandwidth.</li>
+            </ol>
+            <div class="box-tip"><p>Exam shortcut: only count interfaces <em>leaving</em> each router toward the destination, and include the last router's interface into the destination LAN.</p></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">4) Wildcard for the <code>network</code> command. R1's G0/0 is 10.0.12.1/30. What wildcard matches that /30 subnet, and what is the network ID?</p>
+          <div class="calc-field"><label for="c4">Wildcard</label><input id="c4" type="text" data-answer="0.0.0.3"></div>
+          <div class="calc-field"><label for="c4b">Network ID</label><input id="c4b" type="text" data-answer="10.0.12.0"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution (binary walkthrough)</summary>
+            <div class="binary-walk" data-ip="10.0.12.1" data-prefix="30" data-tasks="wildcard network broadcast"></div>
+            <div class="box-tip"><p>Command: <code>network 10.0.12.0 0.0.0.3 area 0</code>. Or the precise one-interface way: <code>network 10.0.12.1 0.0.0.0 area 0</code>. Exam shortcut: wildcard = 255.255.255.255 − mask.</p></div>
+          </details>
+        </div>
+
+        <h2 id="mini-lab">Mini lab (Packet Tracer)</h2>
+        <div class="mini-lab">
+          <div class="topology">
+            <svg viewBox="0 0 760 210" role="img" aria-label="Lab topology: PC1 - R1 - R2 - R3 - PC3">
+              <g style="stroke: var(--muted); stroke-width: 3">
+                <line x1="95" y1="150" x2="190" y2="80"></line>
+                <line x1="250" y1="80" x2="350" y2="80"></line>
+                <line x1="410" y1="80" x2="510" y2="80"></line>
+                <line x1="570" y1="80" x2="665" y2="150"></line>
+              </g>
+              <g font-size="13" text-anchor="middle">
+                <rect x="40" y="150" width="110" height="44" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="95" y="170" font-weight="700">PC1</text><text x="95" y="186" font-size="11">192.168.1.10/24</text>
+                <rect x="190" y="55" width="60" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="220" y="85" font-weight="700">R1</text>
+                <rect x="350" y="55" width="60" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="380" y="85" font-weight="700">R2</text>
+                <rect x="510" y="55" width="60" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="540" y="85" font-weight="700">R3</text>
+                <rect x="610" y="150" width="110" height="44" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="665" y="170" font-weight="700">PC3</text><text x="665" y="186" font-size="11">192.168.3.10/24</text>
+                <text x="300" y="70" font-size="11">10.0.12.0/30</text><text x="300" y="100" font-size="10">.1 G0/0 — G0/0 .2</text>
+                <text x="460" y="70" font-size="11">10.0.23.0/30</text><text x="460" y="100" font-size="10">.1 G0/1 — G0/0 .2</text>
+                <text x="150" y="128" font-size="10">G0/1 192.168.1.1</text>
+                <text x="612" y="128" font-size="10">G0/1 192.168.3.1</text>
+                <text x="220" y="40" font-size="10">Lo0 1.1.1.1/32</text>
+                <text x="380" y="40" font-size="10">Lo0 2.2.2.2/32</text>
+                <text x="540" y="40" font-size="10">Lo0 3.3.3.3/32</text>
+              </g>
+            </svg>
+          </div>
+          <p class="small muted">Use ISR 2911 routers (G0/0–G0/2) and any switches for the LANs. A copy of this lab for offline use: <a href="../labs/ospf-mini-lab.md">labs/ospf-mini-lab.md</a>.</p>
+          <div data-render="lab"></div>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <p class="muted small">Five modes: term → meaning, meaning → term, numbers, fill-the-blank and type-the-command (IOS abbreviations like <code>sh ip os nei</code> are accepted). Your results are saved per card.</p>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="explain-configure">Explain vs configure</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Cisco expects you to EXPLAIN</th><th>Cisco expects you to CONFIGURE / VERIFY</th></tr></thead>
+          <tbody>
+            <tr><td>Link-state idea: LSAs, LSDB, SPF; LSA types 1/2/5</td><td><code>router ospf</code>, <code>network … area 0</code>, <code>ip ospf 1 area 0</code></td></tr>
+            <tr><td>Neighbor states, packet types and what must match</td><td><code>router-id</code>, <code>clear ip ospf process</code></td></tr>
+            <tr><td>DR/BDR purpose and election rules</td><td><code>ip ospf priority</code>, <code>ip ospf network point-to-point</code></td></tr>
+            <tr><td>Why reference bandwidth matters; ECMP</td><td><code>auto-cost reference-bandwidth</code>, <code>ip ospf cost</code>, <code>maximum-paths</code></td></tr>
+            <tr><td>Passive interfaces and default route origination (ASBR)</td><td><code>passive-interface</code>, <code>default-information originate</code></td></tr>
+            <tr><td>AD 110 vs other sources</td><td><code>show ip ospf neighbor</code>, <code>show ip ospf interface</code>, <code>show ip protocols</code>, <code>show ip route ospf</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Why students get it wrong</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>"Process IDs must match"</td><td>It looks like an AS number (EIGRP's must match)</td><td>OSPF process ID is local. The <strong>area</strong> must match.</td></tr>
+            <tr><td>2WAY/DROTHER = broken</td><td>"Only FULL is good"</td><td>DROther ↔ DROther in 2-Way is normal.</td></tr>
+            <tr><td>Highest physical IP becomes RID</td><td>Forgetting loopbacks come first</td><td>Manual → loopback → physical.</td></tr>
+            <tr><td>New RID shows immediately</td><td>Most IOS changes are instant</td><td>Needs <code>clear ip ospf process</code> or reload.</td></tr>
+            <tr><td>New router with priority 255 becomes DR at once</td><td>Expecting preemption (like VRRP)</td><td>DR election is non-preemptive.</td></tr>
+            <tr><td>1 Gbps beats 100 Mbps by default</td><td>Assuming cost scales with speed</td><td>Default ref 100 Mbps → both cost 1.</td></tr>
+            <tr><td><code>auto-cost reference-bandwidth</code> in kbps</td><td>Mixing with the <code>bandwidth</code> command (kbps)</td><td>Reference = Mbps; interface <code>bandwidth</code> = kbps.</td></tr>
+            <tr><td><code>bandwidth</code> makes the link faster</td><td>The name sounds like it</td><td>It only changes the value used in calculations.</td></tr>
+            <tr><td><code>passive-interface</code> hides the subnet</td><td>"Passive" sounds like "off"</td><td>Subnet still advertised; only Hellos stop.</td></tr>
+            <tr><td><code>default-information originate</code> always works</td><td>Assuming it creates the default route</td><td>It needs a default route in the routing table, unless <code>default-information originate always</code> is used.</td></tr>
+            <tr><td>Point-to-point on one end is enough</td><td>Configuring only the local router</td><td>Set the network type on BOTH ends. Mismatch = FULL but missing routes.</td></tr>
+            <tr><td>Loopback 1.1.1.1/24 is advertised as /24</td><td>Expecting the configured mask</td><td>OSPF advertises loopbacks as /32 by default (use <code>ip ospf network point-to-point</code> on the loopback to advertise the real mask).</td></tr>
+            <tr><td>Area mismatch → stuck in ExStart</td><td>Mixing up failure states</td><td>Area/timer/subnet mismatch → never neighbors. MTU mismatch → stuck ExStart/Exchange.</td></tr>
+            <tr><td>DR on point-to-point links</td><td>Forgetting network types</td><td>No DR/BDR on point-to-point.</td></tr>
+            <tr><td>Cost counts incoming interfaces</td><td>Counting the wrong side of each link</td><td>Sum the <strong>outgoing</strong> interface costs.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>Neighbors → same LSDB → SPF → routes with AD 110.</li>
+          <li>Area, subnet, timers and authentication must match; network type and MTU should match; Router IDs must be unique; process IDs don't matter.</li>
+          <li>RID: manual → highest loopback → highest physical. Reset the process after changing it.</li>
+          <li>DR/BDR only on broadcast networks. Highest priority, then highest RID, priority 0 never, no preemption.</li>
+          <li>Always raise the reference bandwidth (same value on every router) in modern networks.</li>
+          <li>Read <code>show ip ospf neighbor</code> and <code>show ip ospf interface</code> fluently — they answer most troubleshooting questions.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain OSPF in 3 sentences</strong> — say it out loud (or write it) before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>OSPF routers find neighbors with Hellos and, once settings like area and timers match, exchange LSAs until every router in the area has the same LSDB. Each router then runs SPF on that map and installs the lowest-cost route to every network, where cost is reference bandwidth divided by interface bandwidth. On shared Ethernet a DR and BDR are elected (highest priority, then highest Router ID, no preemption) so routers only need full adjacencies with those two.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <p class="muted small">Opens YouTube at the exact chapter.</p>
+        <div data-render="videos" data-objectives="3.4"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jeremy ends each video with his own quiz questions. They are not copied here; jump straight to them:</p>
+        <div data-render="video-quizzes" data-objectives="3.4"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <p class="muted small">Original exam-style questions. Every answer is saved for the analytics page.</p>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <p class="muted small">Exam-style exhibit questions. Read the output first, then answer.</p>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="print-columns">
+          <div class="table-wrap"><table class="compare-table">
+            <thead><tr><th colspan="2">OSPF in 30 seconds</th></tr></thead>
+            <tbody>
+              <tr><td>Type</td><td>Link-state IGP, SPF (Dijkstra)</td></tr>
+              <tr><td>AD / metric</td><td>110 / cost = ref BW ÷ int BW (round down, min 1)</td></tr>
+              <tr><td>Default ref BW</td><td>100 Mbps (set <code>auto-cost reference-bandwidth</code> in Mbps)</td></tr>
+              <tr><td>Multicast</td><td>224.0.0.5 all · 224.0.0.6 DR/BDR</td></tr>
+              <tr><td>Timers</td><td>Hello 10 / Dead 40 (broadcast, P2P) · 30 / 120 (NBMA)</td></tr>
+              <tr><td>RID</td><td>router-id → loopback → physical</td></tr>
+              <tr><td>States</td><td>Down, Init, 2-Way, ExStart, Exchange, Loading, Full ("Do I Take Extra Exams Like Fun?")</td></tr>
+              <tr><td>Packets</td><td>1 Hello · 2 DBD · 3 LSR · 4 LSU · 5 LSAck</td></tr>
+              <tr><td>DR/BDR</td><td>Priority (1, 0–255), then RID; 0 = never; no preempt</td></tr>
+              <tr><td>LSAs</td><td>1 Router · 2 Network (DR) · 5 External (ASBR)</td></tr>
+              <tr><td>Must match</td><td>Area, subnet, timers, auth, stub (+MTU, network type)</td></tr>
+              <tr><td>Must differ</td><td>Router ID</td></tr>
+              <tr><td>Can differ</td><td>Process ID, cost</td></tr>
+              <tr><td>Stuck ExStart/Exchange</td><td>MTU mismatch</td></tr>
+              <tr><td>ECMP</td><td>4 paths by default (<code>maximum-paths</code>)</td></tr>
+              <tr><td>Default route</td><td><code>default-information originate</code> (needs a default route, or <code>always</code>) → O*E2</td></tr>
+              <tr><td>Verify</td><td><code>show ip ospf neighbor</code> · <code>show ip ospf interface brief</code> · <code>show ip protocols</code> · <code>show ip route ospf</code></td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <p class="no-print"><button type="button" class="btn btn-sm" onclick="window.print()">🖨 Print this page</button></p>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-3.1">3.1 Routing table components</a></td><td>Reading O / O*E2 routes, AD, metric</td></tr>
+            <tr><td><a href="../index.html#obj-3.2">3.2 Forwarding decision</a></td><td>Longest prefix → AD → metric (OSPF 110 vs static 1)</td></tr>
+            <tr><td><a href="../index.html#obj-3.3">3.3 Static &amp; floating static routes</a></td><td>Floating static with AD &gt; 110 as OSPF backup</td></tr>
+            <tr><td><a href="../index.html#obj-3.5">3.5 FHRP</a></td><td>Next hop redundancy for hosts (OSPF covers routers)</td></tr>
+            <tr><td><a href="../index.html#obj-5.6">5.6 ACLs</a></td><td>Same wildcard-mask maths as the <code>network</code> command</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <p class="muted small">Your error log for questions you got wrong in Boson ExSim-Max, Cisco Press OCG practice tests, Cisco U or Jeremy's quizzes. Mistakes logged here are counted on the analytics page.</p>
+        <div data-render="practice-log" data-objectives="3.4"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

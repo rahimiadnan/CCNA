@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Routing table, route selection &amp; static routes deep dive · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="routing">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D3"></span> <span class="obj-id">3.1</span> Interpret the components of routing table · <span class="obj-id">3.2</span> Determine how a router makes a forwarding decision by default · <span class="obj-id">3.3</span> Configure and verify IPv4 and IPv6 static routing</p>
+          <h1>Routing table, route selection &amp; static routes — deep dive</h1>
+          <p class="meta">
+            <span>🔥 Your hard topic</span>
+            <span>⏱ ~70 min read + 30–40 min lab</span>
+            <span>Jeremy: Day 11, 12, 24, 33 + labs</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-3.1">⬅ Objective 3.1</a>
+            <a class="btn btn-ghost" href="../index.html#obj-3.2">⬅ Objective 3.2</a>
+            <a class="btn btn-ghost" href="../index.html#obj-3.3">⬅ Objective 3.3</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>The routing table is the router's map.</strong> Each line = one destination prefix + how the route was learned (code) + how trusted it is (AD) + how good the path is (metric) + where to send the packet (next hop / exit interface).</li>
+          <li><strong>Every configured, up interface adds two routes:</strong> <code>C</code> for the subnet and <code>L</code> for the router's own IP as a /32.</li>
+          <li><strong>Forwarding decision order:</strong> longest prefix match FIRST → then lowest AD (only between sources for the same prefix) → then lowest metric (inside one protocol) → still tied = ECMP load-sharing.</li>
+          <li><strong>Static routes</strong> are typed by hand: <code>ip route &lt;network&gt; &lt;mask&gt; &lt;next-hop | exit-interface&gt; [AD]</code>. Network, host (/32), default (0.0.0.0/0) and floating (higher AD = backup) routes all use this one command.</li>
+          <li><strong>The default route</strong> becomes the <em>gateway of last resort</em>. Without one, packets to unknown networks are dropped.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Domain 3 (IP Connectivity) = 25%, the biggest domain. 3.1–3.3 are the foundation for OSPF (3.4) and FHRP (3.5).</td></tr>
+            <tr><td>Question types</td><td>Read a <code>show ip route</code> exhibit and say where a packet goes; pick the correct static/floating command; find why a ping fails.</td></tr>
+            <tr><td>Real life</td><td>Every branch office has a default route to the ISP and often a floating static backup over 4G/LTE.</td></tr>
+            <tr><td>Links to other topics</td><td>Subnetting (1.6) is the maths behind longest prefix match. OSPF AD 110 vs static AD 1. IPv6 static (1.8/3.3).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>A list of "to reach network X, send the packet to Y". The router checks it for every packet.</td></tr>
+            <tr><th scope="row">How does it choose?</th><td>The MOST SPECIFIC matching entry wins. If two sources offer the same entry, the more trusted source (lower AD) wins. Inside one protocol, the better path (lower metric) wins.</td></tr>
+            <tr><th scope="row">Where do entries come from?</th><td>Connected interfaces (automatic), static routes (you type them), dynamic protocols (OSPF, EIGRP, RIP, BGP).</td></tr>
+            <tr><th scope="row">Real life?</th><td>Pos Malaysia sorting: a parcel for "Unit 12-3, Block B, 47800 Petaling Jaya" goes to the most detailed sorting rule that matches. No rule at all? Send it to the main hub (default route).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of Pos Malaysia sorting parcels, and of driving the PLUS highway with Waze.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>Routing term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>Sorting rules: "47xxx → Selangor hub", "478xx → PJ office", "47800 Block B → rider Ali"</td><td>Longest prefix match</td><td>The most detailed matching rule wins, even if a broader rule also matches.</td></tr>
+            <tr><td>Directions from your mother vs a stranger vs Waze</td><td>Administrative distance</td><td>You trust some sources more. Lower AD = more trusted.</td></tr>
+            <tr><td>Waze: route A 25 min vs route B 40 min</td><td>Metric</td><td>Same source, two paths: pick the better number.</td></tr>
+            <tr><td>Two PLUS toll lanes with equal queues — cars use both</td><td>ECMP</td><td>Equal routes share the load.</td></tr>
+            <tr><td>The condo block where you live (Block B)</td><td>Connected route (C)</td><td>You know it because you are attached to it.</td></tr>
+            <tr><td>Your own unit number (B-12-3)</td><td>Local route (L, /32)</td><td>Exactly one address: you.</td></tr>
+            <tr><td>"Anything else → send to KL main hub"</td><td>Default route / gateway of last resort</td><td>Catches everything that no other rule matches.</td></tr>
+            <tr><td>A delivery for ONE unit only, with its own special rider</td><td>Host route (/32)</td><td>One address, most specific possible.</td></tr>
+            <tr><td>The spare tyre in the boot</td><td>Floating static route</td><td>Configured and ready, but only used when the main tyre (primary route) fails.</td></tr>
+            <tr><td>Parcel label stays the same; the rider changes at every hub</td><td>Life of a packet</td><td>IP addresses stay; MAC addresses change at every router hop.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3 id="key-terms">0. Key terms</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr id="term-ad"><td><strong>Administrative distance (AD)</strong></td><td>Trust level of a route SOURCE, 0–255. Lower = more trusted. Compared only between different sources offering the SAME prefix and length.</td></tr>
+            <tr id="term-lpm"><td><strong>Longest prefix match (LPM)</strong></td><td>The router uses the matching route with the longest prefix length (most specific). Checked BEFORE AD and metric.</td></tr>
+            <tr><td><strong>Metric</strong></td><td>Path quality inside ONE routing protocol (hops, cost, bandwidth + delay). Lower = better.</td></tr>
+            <tr id="term-default-route"><td><strong>Default route / gateway of last resort</strong></td><td>0.0.0.0/0 (IPv6 ::/0). Matches every destination but is the least specific. Used when nothing else matches.</td></tr>
+            <tr id="term-floating-static"><td><strong>Floating static route</strong></td><td>A static route with an AD set HIGHER than the primary route, so it stays out of the table until the primary disappears.</td></tr>
+            <tr><td><strong>Host route</strong></td><td>A route to one IP: mask 255.255.255.255 (/32).</td></tr>
+            <tr><td><strong>Recursive lookup</strong></td><td>To use a next-hop static route, the router looks up the next-hop IP in its table again to find the exit interface.</td></tr>
+            <tr id="term-eigrp"><td><strong>EIGRP</strong></td><td>Enhanced Interior Gateway Routing Protocol. Cisco advanced distance-vector protocol. Code <code>D</code>, AD 90 (internal) / 170 (external).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="table-sources">1. Where routes come from</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Source</th><th>How it appears</th><th>Code</th><th>AD</th></tr></thead>
+          <tbody>
+            <tr><td>Connected subnet</td><td>Automatic when an interface has an IP and is up/up</td><td>C</td><td>0</td></tr>
+            <tr><td>Local (own IP)</td><td>Automatic, /32, together with every C route</td><td>L</td><td>0</td></tr>
+            <tr><td>Static</td><td><code>ip route …</code> (and next hop reachable / exit interface up)</td><td>S (S* if default)</td><td>1 (or the value you set)</td></tr>
+            <tr><td>Dynamic</td><td>Learned from neighbours: OSPF, EIGRP, RIP, BGP</td><td>O, D, R, B…</td><td>110, 90, 120, 20/200</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-trap"><p>Interface <code>shutdown</code> or cable unplugged → its C and L routes disappear → every static route that depends on that interface disappears too. That is how floating statics take over.</p></div>
+
+        <h3 id="codes">2. Routing table codes you must read</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Code</th><th>Meaning</th><th>AD</th><th>Exam note</th></tr></thead>
+          <tbody>
+            <tr><td><code>C</code></td><td>Connected subnet</td><td>0</td><td>Network of an up interface</td></tr>
+            <tr><td><code>L</code></td><td>Local — the interface's own IP (/32)</td><td>0</td><td>Packets to it are for the router itself</td></tr>
+            <tr><td><code>S</code></td><td>Static</td><td>1</td><td>Shown as [1/0]; metric 0</td></tr>
+            <tr><td><code>S*</code></td><td>Static, candidate default</td><td>1</td><td>Usually <code>0.0.0.0/0</code></td></tr>
+            <tr><td><code>O</code></td><td>OSPF intra-area</td><td>110</td><td>Metric = cost</td></tr>
+            <tr><td><code>O IA</code></td><td>OSPF inter-area</td><td>110</td><td>Multi-area only</td></tr>
+            <tr><td><code>O*E2</code></td><td>OSPF external type 2, candidate default</td><td>110</td><td>Default route from <code>default-information originate</code></td></tr>
+            <tr><td><code>D</code></td><td>EIGRP internal</td><td>90</td><td>D = DUAL algorithm</td></tr>
+            <tr><td><code>D EX</code></td><td>EIGRP external (redistributed)</td><td>170</td><td>Less trusted than internal</td></tr>
+            <tr><td><code>R</code></td><td>RIP</td><td>120</td><td>Metric = hop count</td></tr>
+            <tr><td><code>B</code></td><td>BGP</td><td>20 (eBGP) / 200 (iBGP)</td><td>Internet routing</td></tr>
+            <tr><td><code>*</code></td><td>Candidate default</td><td>—</td><td>Can be combined: S*, O*E2, D*</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="route-line">3. Anatomy of one route line</h3>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>O        10.2.0.0/16 [110/2] via 10.0.12.2, 00:10:05, GigabitEthernet0/0</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Part</th><th>Value</th><th>Component (3.1)</th></tr></thead>
+          <tbody>
+            <tr><td><code>O</code></td><td>OSPF</td><td>Routing protocol code</td></tr>
+            <tr><td><code>10.2.0.0</code></td><td>Network address</td><td>Prefix</td></tr>
+            <tr><td><code>/16</code></td><td>255.255.0.0</td><td>Network mask (prefix length)</td></tr>
+            <tr><td><code>110</code></td><td>First number in brackets</td><td>Administrative distance</td></tr>
+            <tr><td><code>2</code></td><td>Second number in brackets</td><td>Metric</td></tr>
+            <tr><td><code>via 10.0.12.2</code></td><td>Neighbour's IP</td><td>Next hop</td></tr>
+            <tr><td><code>00:10:05</code></td><td>hh:mm:ss</td><td>Route age (time since learned)</td></tr>
+            <tr><td><code>GigabitEthernet0/0</code></td><td>Local interface</td><td>Exit (outgoing) interface</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="decision">4. The forwarding decision (3.2)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Step</th><th>Rule</th><th>Compares</th><th>Analogy</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td><strong>Longest prefix match</strong></td><td>All routes that contain the destination IP; the biggest /prefix wins</td><td>Most detailed poskod rule</td></tr>
+            <tr><td>2</td><td><strong>Lowest AD</strong></td><td>Only routes to the SAME prefix and length, from different sources (happens when routes are installed)</td><td>Trust your mother over a stranger</td></tr>
+            <tr><td>3</td><td><strong>Lowest metric</strong></td><td>Paths to the same prefix inside ONE protocol</td><td>Waze: shortest time</td></tr>
+            <tr><td>4</td><td><strong>ECMP</strong></td><td>Still tied (same prefix, AD, metric) → install several, load-share</td><td>Two equal toll lanes</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-memorize"><p>Mnemonic: <strong>L</strong>ong <strong>A</strong>unties <strong>M</strong>ake <strong>E</strong>xcellent nasi lemak → LPM, AD, Metric, ECMP. Strictly, AD and metric are used when routes are <em>installed</em>; LPM is used per packet on what is installed.</p></div>
+
+        <h3 id="ad-table">5. Administrative distance table</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Route source</th><th>AD</th><th>Code</th></tr></thead>
+          <tbody>
+            <tr><td>Connected</td><td>0</td><td>C / L</td></tr>
+            <tr><td>Static</td><td>1</td><td>S</td></tr>
+            <tr><td>eBGP (external BGP)</td><td>20</td><td>B</td></tr>
+            <tr><td>EIGRP (internal)</td><td>90</td><td>D</td></tr>
+            <tr><td>OSPF</td><td>110</td><td>O</td></tr>
+            <tr><td>IS-IS</td><td>115</td><td>i</td></tr>
+            <tr><td>RIP</td><td>120</td><td>R</td></tr>
+            <tr><td>EIGRP external</td><td>170</td><td>D EX</td></tr>
+            <tr><td>iBGP (internal BGP)</td><td>200</td><td>B</td></tr>
+            <tr><td>Unusable / unknown</td><td>255</td><td>never installed</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-memorize"><p>"<strong>C</strong>an <strong>S</strong>ome <strong>E</strong>lephants <strong>E</strong>at <strong>O</strong>ranges <strong>I</strong>n <strong>R</strong>ainy <strong>E</strong>xternal <strong>I</strong>ndian <strong>U</strong>nions" → 0, 1, 20, 90, 110, 115, 120, 170, 200, 255.</p></div>
+
+        <h3 id="metrics">6. Metrics per protocol</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Protocol</th><th>Metric</th><th>Lower is better?</th><th>Example in table</th></tr></thead>
+          <tbody>
+            <tr><td>Static</td><td>0 (no metric)</td><td>—</td><td><code>[1/0]</code></td></tr>
+            <tr><td>RIP</td><td>Hop count, max 15 (16 = unreachable)</td><td>Yes</td><td><code>[120/2]</code></td></tr>
+            <tr><td>EIGRP</td><td>Bandwidth (slowest link on the path) + delay (sum of all links) by default</td><td>Yes</td><td><code>[90/3072]</code></td></tr>
+            <tr><td>OSPF</td><td>Cost = reference BW ÷ interface BW, summed along the path</td><td>Yes</td><td><code>[110/2]</code> — see <a href="../notes/ospf.html#term-reference-bandwidth">OSPF cost</a></td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-trap"><p>Never compare metrics of different protocols. <code>[90/3072]</code> is NOT worse than <code>[110/2]</code> — AD 90 wins first, and the numbers measure different things.</p></div>
+
+        <h3 id="ecmp-basics">7. ECMP in the routing table</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Condition</td><td>Same prefix and length + same AD + same metric</td></tr>
+            <tr><td>Appearance</td><td>One prefix line, then an extra indented <code>[AD/metric] via …</code> line per path</td></tr>
+            <tr><td>Static ECMP</td><td>Two <code>ip route</code> commands for the same prefix with the same AD (often by accident — forgot the floating AD)</td></tr>
+            <tr><td>More detail</td><td>OSPF ECMP and <code>maximum-paths</code>: <a href="../notes/ospf.html#term-ecmp">OSPF note</a></td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="eigrp">8. EIGRP — just enough for 3.2</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Item</th><th>EIGRP</th><th>OSPF (compare)</th></tr></thead>
+          <tbody>
+            <tr><td>Type</td><td>Advanced distance vector (Cisco, DUAL)</td><td>Link state (SPF)</td></tr>
+            <tr><td>Code in table</td><td><code>D</code> / <code>D EX</code></td><td><code>O</code></td></tr>
+            <tr><td>AD</td><td>90 internal / 170 external</td><td>110</td></tr>
+            <tr><td>Metric</td><td>Bandwidth + delay (default)</td><td>Cost</td></tr>
+            <tr><td>Multicast</td><td>224.0.0.10</td><td>224.0.0.5 / 224.0.0.6</td></tr>
+            <tr><td>Timers (LAN)</td><td>Hello 5 s / Hold 15 s</td><td>Hello 10 s / Dead 40 s</td></tr>
+            <tr><td>Number that must match</td><td>AS number (<code>router eigrp 100</code> on both)</td><td>Area (process ID can differ)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-analogy"><p>EIGRP is like asking your neighbour mamak owner for directions (distance vector: "trust what your neighbour says"). OSPF is like every station master holding the full rail map (link state).</p></div>
+
+        <h3 id="packet-life">9. Life of a packet through two routers</h3>
+        <div class="stepper" aria-label="Life of a packet from PC1 through R1 and R2 to PC2">
+          <svg viewBox="0 0 720 230" role="img" aria-label="PC1, R1, R2 and PC2 in a line with the packet moving between them">
+            <defs>
+              <marker id="rt-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" style="fill: var(--yellow)"></path>
+              </marker>
+            </defs>
+            <g style="stroke: var(--muted); stroke-width: 3">
+              <line x1="120" y1="70" x2="230" y2="70"></line>
+              <line x1="310" y1="70" x2="420" y2="70"></line>
+              <line x1="500" y1="70" x2="610" y2="70"></line>
+            </g>
+            <g font-size="13" text-anchor="middle">
+              <rect x="20" y="45" width="100" height="50" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="70" y="68" font-weight="700">PC1</text><text x="70" y="85" font-size="10">192.168.1.10</text>
+              <rect x="230" y="45" width="80" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="270" y="75" font-weight="700">R1</text>
+              <rect x="420" y="45" width="80" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="460" y="75" font-weight="700">R2</text>
+              <rect x="610" y="45" width="100" height="50" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="660" y="68" font-weight="700">PC2</text><text x="660" y="85" font-size="10">192.168.2.10</text>
+              <text x="175" y="40" font-size="10">.1 G0/1</text>
+              <text x="365" y="40" font-size="10">10.0.12.0/30</text>
+              <text x="555" y="40" font-size="10">G0/2 .1</text>
+            </g>
+            <line data-step="1 2" x1="125" y1="110" x2="225" y2="110" style="stroke: var(--yellow); stroke-width: 3" marker-end="url(#rt-arrow)"></line>
+            <rect data-step="3" x="225" y="100" width="90" height="28" rx="6" style="fill: rgba(var(--green-rgb), .25); stroke: var(--green)"></rect>
+            <line data-step="4" x1="315" y1="110" x2="415" y2="110" style="stroke: var(--yellow); stroke-width: 3" marker-end="url(#rt-arrow)"></line>
+            <rect data-step="5" x="415" y="100" width="90" height="28" rx="6" style="fill: rgba(var(--green-rgb), .25); stroke: var(--green)"></rect>
+            <line data-step="5" x1="505" y1="110" x2="605" y2="110" style="stroke: var(--yellow); stroke-width: 3" marker-end="url(#rt-arrow)"></line>
+            <line data-step="6" x1="605" y1="140" x2="125" y2="140" style="stroke: var(--yellow); stroke-width: 3" marker-end="url(#rt-arrow)"></line>
+            <g font-size="11" text-anchor="middle">
+              <text data-step="1" x="175" y="170">ARP for gateway 192.168.1.1</text>
+              <text data-step="2" x="175" y="170">src MAC PC1 → dst MAC R1 · TTL 128</text>
+              <text data-step="3" x="270" y="190">lookup: S 192.168.2.0/24 via 10.0.12.2</text>
+              <text data-step="4" x="365" y="170">src MAC R1 G0/0 → dst MAC R2 G0/0 · TTL 127</text>
+              <text data-step="5" x="555" y="170">C 192.168.2.0/24 → ARP PC2 · TTL 126</text>
+              <text data-step="6" x="365" y="200">Reply needs R2's route back to 192.168.1.0/24!</text>
+              <text x="360" y="222" font-size="12" font-weight="700">IP src 192.168.1.10 → dst 192.168.2.10 never changes</text>
+            </g>
+          </svg>
+          <ol class="stepper-steps">
+            <li><strong>PC1 decides.</strong> 192.168.2.10 is not in PC1's subnet (192.168.1.0/24) → send to the default gateway 192.168.1.1. PC1 ARPs for the gateway's MAC (if not cached).</li>
+            <li><strong>PC1 sends the frame.</strong> Source MAC = PC1, destination MAC = R1 G0/1. Inside: source IP 192.168.1.10, destination IP 192.168.2.10, TTL 128 (Windows default).</li>
+            <li><strong>R1 routes.</strong> Checks the FCS, removes the Ethernet header, looks up 192.168.2.10: longest match <code>S 192.168.2.0/24 via 10.0.12.2</code>. Recursive lookup: 10.0.12.2 is in <code>C 10.0.12.0/30</code> on G0/0. TTL 128 → 127, IP header checksum recalculated.</li>
+            <li><strong>R1 builds a NEW frame.</strong> Source MAC = R1 G0/0, destination MAC = R2 G0/0 (learned by ARP for 10.0.12.2 — the next hop, not PC2). IPs unchanged.</li>
+            <li><strong>R2 routes.</strong> Longest match <code>C 192.168.2.0/24</code> on G0/2 → destination is directly connected. TTL → 126. R2 ARPs for 192.168.2.10 and sends a new frame: src MAC R2 G0/2, dst MAC PC2.</li>
+            <li><strong>The reply.</strong> PC2 replies to 192.168.1.10. Now R2 needs a route to 192.168.1.0/24 and R1 uses its connected route. <em>No return route = one-way traffic = ping fails</em>, even though the request arrived.</li>
+          </ol>
+        </div>
+        <div class="box-memorize"><p>At every router: <strong>MACs change, IPs stay, TTL − 1</strong>. The router ARPs for the <strong>next hop</strong>, not for the final destination (except when the destination is directly connected).</p></div>
+
+        <h3 id="static-types">10. Static route types (3.3)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Type</th><th>Example (global config)</th><th>Shows as</th><th>Use</th></tr></thead>
+          <tbody>
+            <tr><td>Network route</td><td><code>ip route 192.168.3.0 255.255.255.0 10.0.12.2</code></td><td><code>S 192.168.3.0/24 [1/0] via 10.0.12.2</code></td><td>Reach a remote subnet</td></tr>
+            <tr><td>Host route</td><td><code>ip route 192.168.3.10 255.255.255.255 10.0.13.2</code></td><td><code>S 192.168.3.10/32 [1/0] via 10.0.13.2</code></td><td>One special server / one path</td></tr>
+            <tr><td>Default route</td><td><code>ip route 0.0.0.0 0.0.0.0 203.0.113.1</code></td><td><code>S* 0.0.0.0/0 [1/0] via 203.0.113.1</code></td><td>Branch → ISP, "everything else"</td></tr>
+            <tr><td>Floating static</td><td><code>ip route 192.168.3.0 255.255.255.0 10.0.13.2 5</code></td><td>Not shown while primary is up; then <code>[5/0]</code></td><td>Backup path</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="next-hop-types">11. Next hop vs exit interface vs fully specified</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th></th><th>Next hop only</th><th>Exit interface only</th><th>Fully specified</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Command</th><td><code>ip route 192.168.3.0 255.255.255.0 10.0.12.2</code></td><td><code>ip route 192.168.3.0 255.255.255.0 g0/0</code></td><td><code>ip route 192.168.3.0 255.255.255.0 g0/0 10.0.12.2</code></td></tr>
+            <tr><th scope="row">Shows as</th><td><code>[1/0] via 10.0.12.2</code></td><td><code>is directly connected, GigabitEthernet0/0</code></td><td><code>[1/0] via 10.0.12.2, GigabitEthernet0/0</code></td></tr>
+            <tr><th scope="row">AD</th><td>1</td><td>1</td><td>1</td></tr>
+            <tr><th scope="row">Lookups</th><td>Recursive (find the interface for 10.0.12.2)</td><td>None</td><td>None</td></tr>
+            <tr><th scope="row">ARP for</th><td>The next hop (once)</td><td>EVERY destination → needs neighbour's proxy ARP</td><td>The next hop</td></tr>
+            <tr><th scope="row">Installed when</th><td>Next hop reachable</td><td>Interface up/up</td><td>Interface up/up (and next hop on that link)</td></tr>
+            <tr><th scope="row">Best for</th><td>Ethernet (most common)</td><td>Point-to-point serial only</td><td>Ethernet; IPv6 link-local next hops</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-analogy"><p>Next hop = "give it to the Grab rider at Block C". Exit interface only = "throw it out of the east gate and shout the customer's name" (someone must answer for them — proxy ARP). Fully specified = "east gate, Grab rider at Block C".</p></div>
+
+        <h3 id="recursive">12. Recursive lookup and when a static route is installed</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Situation</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td>Next hop is in a connected subnet (interface up)</td><td>Route installed</td></tr>
+            <tr><td>Next hop is reachable via another route (e.g. OSPF)</td><td>Route installed (multi-level recursive lookup)</td></tr>
+            <tr><td>No route to the next hop (interface down, wrong IP)</td><td>Route stays in running-config, NOT in the routing table</td></tr>
+            <tr><td>Same prefix already in table from a lower-AD source</td><td>Not installed (floating) until the lower-AD route goes</td></tr>
+            <tr><td>Mask has host bits set (e.g. <code>192.168.3.10 255.255.255.0</code>)</td><td>Rejected: "Inconsistent address and mask"</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="floating">13. Floating static — choosing the AD</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Primary route learned by</th><th>Primary AD</th><th>Floating AD must be</th><th>Typical choice</th></tr></thead>
+          <tbody>
+            <tr><td>Static</td><td>1</td><td>2–254</td><td>5 or 10</td></tr>
+            <tr><td>EIGRP internal</td><td>90</td><td>91–254</td><td>95</td></tr>
+            <tr><td>OSPF</td><td>110</td><td>111–254</td><td>115 or 200</td></tr>
+            <tr><td>RIP</td><td>120</td><td>121–254</td><td>125</td></tr>
+            <tr><td>EIGRP external</td><td>170</td><td>171–254</td><td>175</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-trap"><p>AD 255 = "never use" — a static with AD 255 is never installed. AD equal to the primary = ECMP, not backup.</p></div>
+
+        <h3 id="ipv6-static">14. IPv6 static routes (brief)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Route</th><th>IPv4</th><th>IPv6</th></tr></thead>
+          <tbody>
+            <tr><td>Enable routing</td><td>On by default on routers (<code>ip routing</code> on L3 switches)</td><td><code>ipv6 unicast-routing</code> (OFF by default)</td></tr>
+            <tr><td>Network route</td><td><code>ip route 192.168.3.0 255.255.255.0 10.0.12.2</code></td><td><code>ipv6 route 2001:db8:3::/64 2001:db8:12::2</code></td></tr>
+            <tr><td>Host route</td><td><code>… 255.255.255.255 …</code></td><td><code>ipv6 route 2001:db8:3::10/128 2001:db8:12::2</code></td></tr>
+            <tr><td>Default route</td><td><code>ip route 0.0.0.0 0.0.0.0 203.0.113.1</code></td><td><code>ipv6 route ::/0 2001:db8::1</code></td></tr>
+            <tr><td>Floating</td><td><code>… 10.0.13.2 5</code></td><td><code>ipv6 route 2001:db8:3::/64 2001:db8:13::2 5</code></td></tr>
+            <tr><td>Link-local next hop</td><td>—</td><td><code>ipv6 route 2001:db8:3::/64 g0/0 fe80::2</code> (exit interface REQUIRED)</td></tr>
+            <tr><td>Verify</td><td><code>show ip route static</code></td><td><code>show ipv6 route static</code></td></tr>
+          </tbody>
+        </table></div>
+        <p class="small muted">IPv6 addressing, SLAAC and EUI-64 are covered in depth in the IPv6 note (objective <a href="../index.html#obj-1.8">1.8</a>).</p>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <h3>Configuration example (lab topology)</h3>
+        <div class="cli-block" data-title="R1">
+<pre>! G0/0 10.0.12.1/30 → R2 G0/0 (.2) · G0/2 10.0.13.1/30 → R3 G0/2 (.2, backup) · G0/1 192.168.1.1/24 LAN 1
+R1(config)# ip route 192.168.2.0 255.255.255.0 10.0.12.2
+R1(config)# ip route 192.168.3.0 255.255.255.0 10.0.12.2
+R1(config)# ip route 0.0.0.0 0.0.0.0 10.0.12.2
+! host route: PC3 only, over the backup link
+R1(config)# ip route 192.168.3.10 255.255.255.255 10.0.13.2
+! floating statics (AD 5 &gt; 1): only used if R2 path fails
+R1(config)# ip route 192.168.3.0 255.255.255.0 10.0.13.2 5
+R1(config)# ip route 0.0.0.0 0.0.0.0 10.0.13.2 5</pre>
+        </div>
+        <div class="cli-block" data-title="R3">
+<pre>! G0/0 10.0.23.2/30 → R2 G0/1 (.1) · G0/2 10.0.13.2/30 → R1 G0/2 · G0/1 192.168.3.1/24 LAN 3 · Lo0 203.0.113.1/32 "ISP"
+R3(config)# ip route 192.168.1.0 255.255.255.0 10.0.23.1
+R3(config)# ip route 192.168.2.0 255.255.255.0 10.0.23.1
+R3(config)# ip route 192.168.1.0 255.255.255.0 10.0.13.1 5</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line</th><th>Why it is consistent</th></tr></thead>
+          <tbody>
+            <tr><td><code>… 10.0.12.2</code> on R1</td><td>10.0.12.2 is in R1's connected 10.0.12.0/30 (hosts .1–.2) → installs.</td></tr>
+            <tr><td><code>… 10.0.13.2</code> on R1</td><td>10.0.13.2 is in R1's connected 10.0.13.0/30 → host route installs; floating routes wait.</td></tr>
+            <tr><td><code>ip route 192.168.1.0 … 10.0.23.1</code> on R3</td><td>The RETURN route. Without it, PC1's pings reach PC3 but replies are lost.</td></tr>
+            <tr><td>R2 (see lab solution)</td><td>R2 needs routes to LAN 1 via 10.0.12.1, LAN 3 via 10.0.23.2 and a default via 10.0.23.2.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Command reference</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h3 id="show-ip-route">Reading a full <code>show ip route</code></h3>
+        <p class="small muted">Teaching example: R1 runs several sources at once so you can see every code together.</p>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show ip route
+Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP
+       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area
+       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2
+       E1 - OSPF external type 1, E2 - OSPF external type 2
+       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2
+       ia - IS-IS inter area, * - candidate default, U - per-user static route
+       o - ODR, P - periodic downloaded static route, + - replicated route
+
+Gateway of last resort is 203.0.113.1 to network 0.0.0.0
+
+S*    0.0.0.0/0 [1/0] via 203.0.113.1
+      10.0.0.0/8 is variably subnetted, 7 subnets, 4 masks
+C        10.0.12.0/30 is directly connected, GigabitEthernet0/0
+L        10.0.12.1/32 is directly connected, GigabitEthernet0/0
+C        10.0.13.0/30 is directly connected, GigabitEthernet0/1
+L        10.0.13.1/32 is directly connected, GigabitEthernet0/1
+O        10.2.0.0/16 [110/2] via 10.0.12.2, 00:10:05, GigabitEthernet0/0
+D        10.3.3.0/24 [90/3072] via 10.0.13.3, 00:09:51, GigabitEthernet0/1
+D EX     10.4.0.0/16 [170/3328] via 10.0.13.3, 00:09:51, GigabitEthernet0/1
+R     172.20.0.0/16 [120/2] via 10.0.13.3, 00:00:17, GigabitEthernet0/1
+      192.168.1.0/24 is variably subnetted, 2 subnets, 2 masks
+C        192.168.1.0/24 is directly connected, GigabitEthernet0/2
+L        192.168.1.1/32 is directly connected, GigabitEthernet0/2
+S     192.168.50.0/24 [1/0] via 10.0.12.2
+      203.0.113.0/24 is variably subnetted, 2 subnets, 2 masks
+C        203.0.113.0/30 is directly connected, GigabitEthernet0/3
+L        203.0.113.2/32 is directly connected, GigabitEthernet0/3</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>Codes: …</code></td><td>Legend. Learn C, L, S, *, O, E2, D, EX, R, B. The rest are rarely tested.</td></tr>
+            <tr><td><code>Gateway of last resort is 203.0.113.1 to network 0.0.0.0</code></td><td>A default route exists; its next hop is 203.0.113.1. If it said <code>is not set</code> → no default route.</td></tr>
+            <tr><td><code>S* 0.0.0.0/0 [1/0]</code></td><td>Static (AD 1, metric 0) candidate default — from <code>ip route 0.0.0.0 0.0.0.0 203.0.113.1</code>.</td></tr>
+            <tr><td><code>10.0.0.0/8 is variably subnetted, 7 subnets, 4 masks</code></td><td>Header (not a route): 7 routes inside the classful 10.0.0.0/8 using 4 different masks (/30, /32, /16, /24).</td></tr>
+            <tr><td><code>C 10.0.12.0/30</code> + <code>L 10.0.12.1/32</code></td><td>Pair from one interface: the subnet, and R1's own IP on it.</td></tr>
+            <tr><td><code>O 10.2.0.0/16 [110/2]</code></td><td>OSPF, AD 110, cost 2, next hop 10.0.12.2.</td></tr>
+            <tr><td><code>D 10.3.3.0/24 [90/3072]</code></td><td>EIGRP internal, AD 90, metric 3072.</td></tr>
+            <tr><td><code>D EX 10.4.0.0/16 [170/3328]</code></td><td>EIGRP external (redistributed into EIGRP elsewhere), AD 170.</td></tr>
+            <tr><td><code>R 172.20.0.0/16 [120/2]</code></td><td>RIP, AD 120, 2 hops. Age 00:00:17 — RIP refreshes every 30 s, so ages stay small.</td></tr>
+            <tr><td><code>S 192.168.50.0/24 [1/0] via 10.0.12.2</code></td><td>Static network route; no exit interface shown because it was configured with a next hop only.</td></tr>
+            <tr><td><code>L 203.0.113.2/32</code></td><td>R1's own IP on the ISP link. 203.0.113.1 (gateway) is the ISP's side of the /30.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>Quick check: <code>show ip route 10.3.3.77</code> prints the ONE route the router will use for that IP (longest match) — the fastest way to answer "where does this packet go?".</p></div>
+
+        <h3>Reading <code>show ip route static</code> after a failover</h3>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show ip route static
+Gateway of last resort is 10.0.13.2 to network 0.0.0.0
+
+S*    0.0.0.0/0 [5/0] via 10.0.13.2
+      192.168.3.0/24 is variably subnetted, 2 subnets, 2 masks
+S        192.168.3.0/24 [5/0] via 10.0.13.2
+S        192.168.3.10/32 [1/0] via 10.0.13.2</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>[5/0]</code></td><td>AD 5 = the floating routes are now in use → the primary (AD 1) routes via 10.0.12.2 have gone.</td></tr>
+            <tr><td>Gateway of last resort changed</td><td>From 10.0.12.2 to 10.0.13.2 — the backup default route took over.</td></tr>
+            <tr><td><code>192.168.3.10/32 [1/0]</code></td><td>The host route was always via the backup link; unchanged.</td></tr>
+            <tr><td>No 192.168.2.0/24</td><td>LAN 2 had no backup route → unreachable while R2 is down.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Reading <code>show ipv6 route static</code></h3>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show ipv6 route static
+S   ::/0 [1/0]
+     via 2001:DB8:12::2
+S   2001:DB8:3::/64 [1/0]
+     via FE80::2, GigabitEthernet0/0</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>S ::/0 [1/0]</code></td><td>IPv6 static default route. The IPv6 table has no <code>*</code> candidate-default flag and no "gateway of last resort" line.</td></tr>
+            <tr><td><code>via FE80::2, GigabitEthernet0/0</code></td><td>Link-local next hop is always shown WITH the exit interface.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="troubleshooting">Troubleshooting flowchart: ping fails across routers</h3>
+        <div class="flowchart">
+          <svg viewBox="0 0 760 720" role="img" aria-label="Flowchart: checks to run when a ping fails across routers">
+            <defs>
+              <marker id="rt-fc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" style="fill: var(--muted)"></path>
+              </marker>
+            </defs>
+            <g font-size="14">
+              <g><rect x="20" y="20" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="43" font-weight="700">1. PC IP / mask / gateway correct?</text><text x="36" y="63" font-size="12">ipconfig · gateway in the PC's subnet</text></g>
+              <g><rect x="20" y="98" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="121" font-weight="700">2. Can the PC ping its own gateway?</text><text x="36" y="141" font-size="12">show ip interface brief (up/up?)</text></g>
+              <g><rect x="20" y="176" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="199" font-weight="700">3. Each router has a route TO the destination?</text><text x="36" y="219" font-size="12">show ip route &lt;dest-IP&gt; on every hop</text></g>
+              <g><rect x="20" y="254" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="277" font-weight="700">4. Next hop correct and reachable?</text><text x="36" y="297" font-size="12">traceroute · next hop = neighbour toward dest</text></g>
+              <g><rect x="20" y="332" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="355" font-weight="700">5. Mask covers the destination IP?</text><text x="36" y="375" font-size="12">show ip route static (/24 not /29…)</text></g>
+              <g><rect x="20" y="410" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="433" font-weight="700">6. Every router has a RETURN route?</text><text x="36" y="453" font-size="12">show ip route &lt;source-IP&gt; on every hop</text></g>
+              <g><rect x="20" y="488" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="511" font-weight="700">7. A more specific / lower-AD route wins?</text><text x="36" y="531" font-size="12">LPM: /32 or /26 overriding your /24</text></g>
+              <g><rect x="20" y="566" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="589" font-weight="700">8. Still failing → filtering?</text><text x="36" y="609" font-size="12">show ip interface (ACLs) · PC firewall</text></g>
+              <g><rect x="20" y="644" width="400" height="54" rx="8" style="fill: rgba(var(--green-rgb), .2); stroke: var(--green); stroke-width: 2"></rect><text x="36" y="676" font-weight="700">✓ Ping works both ways</text></g>
+            </g>
+            <g font-size="13">
+              <g><rect x="480" y="20" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="52">Fix PC IP settings</text></g>
+              <g><rect x="480" y="98" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="121">Cable / <tspan font-family="monospace">no shutdown</tspan> /</text><text x="494" y="140">gateway IP on router</text></g>
+              <g><rect x="480" y="176" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="199">Add network route</text><text x="494" y="218">or default route</text></g>
+              <g><rect x="480" y="254" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="277">Fix next-hop IP (loop =</text><text x="494" y="296">pointing backwards)</text></g>
+              <g><rect x="480" y="332" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="364">Use the real subnet mask</text></g>
+              <g><rect x="480" y="410" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="442">Add the return route</text></g>
+              <g><rect x="480" y="488" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="511">Remove / fix the specific route,</text><text x="494" y="530">check floating AD</text></g>
+              <g><rect x="480" y="566" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="598">Fix ACL (5.6)</text></g>
+            </g>
+            <g style="stroke: var(--muted); stroke-width: 2" marker-end="url(#rt-fc-arrow)">
+              <line x1="220" y1="74" x2="220" y2="96"></line>
+              <line x1="220" y1="152" x2="220" y2="174"></line>
+              <line x1="220" y1="230" x2="220" y2="252"></line>
+              <line x1="220" y1="308" x2="220" y2="330"></line>
+              <line x1="220" y1="386" x2="220" y2="408"></line>
+              <line x1="220" y1="464" x2="220" y2="486"></line>
+              <line x1="220" y1="542" x2="220" y2="564"></line>
+              <line x1="220" y1="620" x2="220" y2="642"></line>
+              <line x1="420" y1="47" x2="478" y2="47"></line>
+              <line x1="420" y1="125" x2="478" y2="125"></line>
+              <line x1="420" y1="203" x2="478" y2="203"></line>
+              <line x1="420" y1="281" x2="478" y2="281"></line>
+              <line x1="420" y1="359" x2="478" y2="359"></line>
+              <line x1="420" y1="437" x2="478" y2="437"></line>
+              <line x1="420" y1="515" x2="478" y2="515"></line>
+              <line x1="420" y1="593" x2="478" y2="593"></line>
+            </g>
+            <g font-size="12" font-weight="700">
+              <text x="228" y="90">Yes</text><text x="430" y="40">No</text>
+              <text x="228" y="168">Yes</text><text x="430" y="118">No</text>
+              <text x="228" y="246">Yes</text><text x="430" y="196">No</text>
+              <text x="228" y="324">Yes</text><text x="430" y="274">No</text>
+              <text x="228" y="402">Yes</text><text x="430" y="352">No</text>
+              <text x="228" y="480">Yes</text><text x="430" y="430">No</text>
+              <text x="228" y="558">No</text><text x="430" y="508">Yes</text>
+              <text x="228" y="636">No</text><text x="430" y="586">Yes</text>
+            </g>
+          </svg>
+        </div>
+        <div class="box-tip"><p>Request reaches the destination but no reply? Think <strong>return route</strong> first. Traceroute bouncing between two IPs? Think <strong>wrong next hop or wrong mask → routing loop</strong>.</p></div>
+
+        <h2 id="calculations">Calculations</h2>
+        <div class="calc-block">
+          <p class="calc-q">1) Longest prefix match. R1 receives a packet for <strong>172.16.37.130</strong>. Which route does it use?</p>
+          <div class="table-wrap"><table class="compare-table">
+            <thead><tr><th>Route</th><th>Source</th><th>Next hop</th></tr></thead>
+            <tbody>
+              <tr><td><code>O 172.16.0.0/16 [110/5]</code></td><td>OSPF</td><td>10.0.12.2</td></tr>
+              <tr><td><code>S 172.16.32.0/19 [1/0]</code></td><td>Static</td><td>10.0.13.3</td></tr>
+              <tr><td><code>D 172.16.36.0/22 [90/3072]</code></td><td>EIGRP</td><td>10.0.14.4</td></tr>
+              <tr><td><code>R 172.16.37.192/26 [120/1]</code></td><td>RIP</td><td>10.0.15.5</td></tr>
+            </tbody>
+          </table></div>
+          <div class="calc-field"><label for="rc1a">Winning route (prefix/len)</label><input id="rc1a" type="text" data-answer="172.16.36.0/22"></div>
+          <div class="calc-field"><label for="rc1b">Next hop</label><input id="rc1b" type="text" data-answer="10.0.14.4"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Ignore AD and metric for now — first find every route that CONTAINS 172.16.37.130.</li>
+              <li><strong>Method 1 — block size.</strong>
+                <div class="table-wrap"><table class="compare-table">
+                  <thead><tr><th>Route</th><th>Interesting octet</th><th>Block size</th><th>Range</th><th>Contains .37.130?</th></tr></thead>
+                  <tbody>
+                    <tr><td>172.16.0.0/16</td><td>—</td><td>whole 2nd octet</td><td>172.16.0.0 – 172.16.255.255</td><td class="yes">Yes</td></tr>
+                    <tr><td>172.16.32.0/19</td><td>3rd</td><td>256 − 224 = 32</td><td>172.16.32.0 – 172.16.63.255</td><td class="yes">Yes (37 is 32–63)</td></tr>
+                    <tr><td>172.16.36.0/22</td><td>3rd</td><td>256 − 252 = 4</td><td>172.16.36.0 – 172.16.39.255</td><td class="yes">Yes (37 is 36–39)</td></tr>
+                    <tr><td>172.16.37.192/26</td><td>4th</td><td>256 − 192 = 64</td><td>172.16.37.192 – 172.16.37.255</td><td class="no">No (130 is in .128–.191)</td></tr>
+                  </tbody>
+                </table></div>
+              </li>
+              <li>Three routes match: /16, /19, /22. The longest is <strong>/22</strong> → EIGRP route via <strong>10.0.14.4</strong>.</li>
+              <li><strong>Method 2 — binary</strong> (walkthrough below): AND 172.16.37.130 with the /22 mask → 172.16.36.0 = the route's network → match ✓. Then the /26 check: AND with the /26 mask gives 172.16.37.128, not .192 → no match ✓.</li>
+              <li>Both methods agree: <strong>172.16.36.0/22 via 10.0.14.4</strong>. The RIP /26 is longer, but it does not contain the IP, so it is not a candidate. The static (AD 1) loses because it is shorter (/19) — AD is never compared across different prefixes.</li>
+            </ol>
+            <p><strong>Binary check 1 — is 172.16.37.130 inside 172.16.36.0/22?</strong></p>
+            <div class="binary-walk" data-ip="172.16.36.0" data-prefix="22" data-tasks="network inrange" data-test-ip="172.16.37.130"></div>
+            <p><strong>Binary check 2 — is 172.16.37.130 inside 172.16.37.192/26?</strong></p>
+            <div class="binary-walk" data-ip="172.16.37.192" data-prefix="26" data-tasks="network inrange" data-test-ip="172.16.37.130"></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) Same prefix, different AD. R1 learns <strong>10.20.0.0/16</strong> from four sources. Which one is installed? If that source's neighbour fails, which one replaces it?</p>
+          <div class="table-wrap"><table class="compare-table">
+            <thead><tr><th>Source</th><th>[AD/metric]</th></tr></thead>
+            <tbody>
+              <tr><td>OSPF</td><td>[110/2]</td></tr>
+              <tr><td>EIGRP</td><td>[90/30720]</td></tr>
+              <tr><td>RIP</td><td>[120/1]</td></tr>
+              <tr><td>Static <code>ip route 10.20.0.0 255.255.0.0 10.0.99.2 100</code></td><td>[100/0]</td></tr>
+            </tbody>
+          </table></div>
+          <div class="calc-field"><label for="rc2a">Installed source</label><input id="rc2a" type="text" data-answer="EIGRP|D"></div>
+          <div class="calc-field"><label for="rc2b">Replacement</label><input id="rc2b" type="text" data-answer="static|S|static route"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>All four routes are exactly <strong>10.20.0.0/16</strong> — same prefix, same length → LPM is a tie → go to AD.</li>
+              <li><strong>Method 1 — sort by AD:</strong> EIGRP 90 &lt; static 100 &lt; OSPF 110 &lt; RIP 120. Lowest = <strong>EIGRP</strong> → installed as <code>D 10.20.0.0/16 [90/30720]</code>.</li>
+              <li>The metrics (2, 30720, 1, 0) are ignored — they belong to different protocols.</li>
+              <li>EIGRP neighbour fails → remove 90 from the list → next lowest is <strong>static (100)</strong> → <code>S 10.20.0.0/16 [100/0]</code> (if 10.0.99.2 is reachable).</li>
+              <li><strong>Method 2 — knock-out pairs:</strong> EIGRP 90 vs OSPF 110 → EIGRP. EIGRP 90 vs RIP 120 → EIGRP. EIGRP 90 vs static 100 → EIGRP ✓. Without EIGRP: static 100 vs OSPF 110 → static; static vs RIP 120 → static ✓.</li>
+            </ol>
+            <div class="box-trap"><p>The static here is a floating static ABOVE EIGRP but BELOW OSPF — so it becomes the backup before OSPF. That is a design choice, not an accident.</p></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">3) Floating static AD choice. R1 learns 192.168.50.0/24 from OSPF (primary) and from an old RIP router. You add a static backup via 10.0.13.3. It must be used ONLY after OSPF fails, but it must be preferred over the RIP route. Which AD range works?</p>
+          <div class="calc-field"><label for="rc3a">Lowest valid AD</label><input id="rc3a" type="text" data-answer="111"></div>
+          <div class="calc-field"><label for="rc3b">Highest valid AD</label><input id="rc3b" type="text" data-answer="119"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Primary = OSPF, AD 110. The static must LOSE to OSPF → AD &gt; 110 → at least <strong>111</strong>.</li>
+              <li>The static must BEAT RIP, AD 120 → AD &lt; 120 → at most <strong>119</strong>.</li>
+              <li>Range: <strong>111–119</strong>. Example: <code>ip route 192.168.50.0 255.255.255.0 10.0.13.3 115</code>.</li>
+              <li><strong>Check with a number line:</strong> … 110 (OSPF) | <em>111 … 119</em> | 120 (RIP) … → the gap between the two neighbours holds 120 − 110 − 1 = <strong>9</strong> values: 111, 112, …, 119 ✓.</li>
+              <li>Avoid AD 110 or 120 exactly: a tie with the other source gives unpredictable results for a backup. Always leave a clear gap.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">4) Recursive lookup. R1 has <code>ip route 10.9.0.0 255.255.0.0 172.16.1.70</code>. Which exit interface (and final next hop) does traffic to 10.9.1.1 use?</p>
+          <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show ip route
+! (codes and L routes trimmed)
+      10.0.0.0/8 is variably subnetted, 5 subnets, 3 masks
+C        10.0.12.0/30 is directly connected, GigabitEthernet0/0
+C        10.0.13.0/30 is directly connected, GigabitEthernet0/1
+S        10.9.0.0/16 [1/0] via 172.16.1.70
+      172.16.0.0/16 is variably subnetted, 2 subnets, 2 masks
+S        172.16.0.0/16 [1/0] via 10.0.12.2
+O        172.16.1.0/26 [110/2] via 10.0.13.3, 00:04:10, GigabitEthernet0/1</pre>
+          </div>
+          <div class="calc-field"><label for="rc4a">Exit interface</label><input id="rc4a" type="text" data-answer="G0/0|GigabitEthernet0/0|Gi0/0|g0/0"></div>
+          <div class="calc-field"><label for="rc4b">Final next hop</label><input id="rc4b" type="text" data-answer="10.0.12.2"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Lookup 1: 10.9.1.1 matches the static 10.9.0.0/16 → next hop 172.16.1.70 (not connected) → look it up again.</li>
+              <li>Lookup 2 — <strong>Method 1, block size:</strong> /26 → block 64 in the 4th octet: 172.16.1.0–63, 64–127… → .70 is in 64–127, NOT in 172.16.1.0/26. The /16 (172.16.0.0–172.16.255.255) contains it → <code>S 172.16.0.0/16 via 10.0.12.2</code>.</li>
+              <li>Lookup 3: 10.0.12.2 is in <code>C 10.0.12.0/30</code> → exit interface <strong>G0/0</strong>, frame sent to the MAC of <strong>10.0.12.2</strong>.</li>
+              <li><strong>Method 2, binary</strong> (walkthrough below): 70 = 0100 0110; AND /26 mask 1100 0000 = 0100 0000 = 64 → network 172.16.1.64 ≠ 172.16.1.0 → no match on the /26 ✓. Same answer: G0/0 via 10.0.12.2.</li>
+            </ol>
+            <div class="binary-walk" data-ip="172.16.1.0" data-prefix="26" data-tasks="network inrange" data-test-ip="172.16.1.70"></div>
+            <div class="box-tip"><p>Trap: the OSPF /26 "looks closer" (172.16.1.x) but it does not contain .70. Always check the range, not just the first octets.</p></div>
+          </details>
+        </div>
+
+        <h2 id="mini-lab">Mini lab (Packet Tracer)</h2>
+        <div class="mini-lab">
+          <div class="topology">
+            <svg viewBox="0 0 760 270" role="img" aria-label="Lab topology: R1 - R2 - R3 chain with LANs and a backup R1 - R3 link">
+              <g style="stroke: var(--muted); stroke-width: 3">
+                <line x1="180" y1="135" x2="350" y2="95"></line>
+                <line x1="410" y1="95" x2="580" y2="135"></line>
+                <line x1="380" y1="50" x2="380" y2="70"></line>
+                <line x1="150" y1="170" x2="150" y2="210"></line>
+                <line x1="610" y1="170" x2="610" y2="210"></line>
+              </g>
+              <line x1="180" y1="160" x2="580" y2="160" style="stroke: var(--orange); stroke-width: 3; stroke-dasharray: 8 6"></line>
+              <g font-size="13" text-anchor="middle">
+                <rect x="120" y="120" width="60" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="150" y="150" font-weight="700">R1</text>
+                <rect x="350" y="70" width="60" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="380" y="100" font-weight="700">R2</text>
+                <rect x="580" y="120" width="60" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="610" y="150" font-weight="700">R3</text>
+                <rect x="325" y="6" width="110" height="44" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="380" y="25" font-weight="700">PC2</text><text x="380" y="42" font-size="11">192.168.2.10/24</text>
+                <rect x="95" y="210" width="110" height="44" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="150" y="229" font-weight="700">PC1</text><text x="150" y="246" font-size="11">192.168.1.10/24</text>
+                <rect x="555" y="210" width="110" height="44" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="610" y="229" font-weight="700">PC3</text><text x="610" y="246" font-size="11">192.168.3.10/24</text>
+                <text x="245" y="100" font-size="11">10.0.12.0/30</text><text x="245" y="114" font-size="10">.1 G0/0 — G0/0 .2</text>
+                <text x="515" y="100" font-size="11">10.0.23.0/30</text><text x="515" y="114" font-size="10">.1 G0/1 — G0/0 .2</text>
+                <text x="380" y="178" font-size="11">backup 10.0.13.0/30 · .1 G0/2 — G0/2 .2</text>
+                <text x="460" y="62" font-size="10">G0/2 192.168.2.1</text>
+                <text x="80" y="195" font-size="10">G0/1 192.168.1.1</text>
+                <text x="690" y="195" font-size="10">G0/1 192.168.3.1</text>
+                <text x="690" y="125" font-size="10">Lo0 203.0.113.1/32</text>
+                <text x="690" y="139" font-size="10">("ISP")</text>
+              </g>
+            </svg>
+          </div>
+          <p class="small muted">Use ISR 2911 routers (G0/0–G0/2) and one switch per LAN. A copy of this lab for offline use: <a href="../labs/routing-mini-lab.md">labs/routing-mini-lab.md</a>.</p>
+          <div data-render="lab"></div>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <p class="muted small">Five modes: term → meaning, meaning → term, numbers, fill-the-blank and type-the-command (IOS abbreviations like <code>sh ip ro st</code> are accepted). Your results are saved per card.</p>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="explain-configure">Explain vs configure</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Cisco expects you to EXPLAIN</th><th>Cisco expects you to CONFIGURE / VERIFY</th></tr></thead>
+          <tbody>
+            <tr><td>Every part of a route line: code, prefix, mask, AD, metric, next hop, gateway of last resort (3.1)</td><td><code>show ip route</code>, <code>show ip route &lt;ip&gt;</code>, <code>show ipv6 route</code></td></tr>
+            <tr><td>Why C and L routes appear together</td><td><code>ip address</code> + <code>no shutdown</code>, <code>show ip interface brief</code></td></tr>
+            <tr><td>LPM → AD → metric → ECMP; AD values; metrics per protocol (3.2)</td><td>Predict the chosen route from an exhibit</td></tr>
+            <tr><td>Next hop vs exit interface vs fully specified; recursive lookup</td><td><code>ip route … &lt;next-hop&gt;</code> / <code>&lt;interface&gt;</code> / <code>&lt;interface&gt; &lt;next-hop&gt;</code></td></tr>
+            <tr><td>Network, host, default and floating static routes (3.3)</td><td><code>ip route … 255.255.255.255 …</code>, <code>ip route 0.0.0.0 0.0.0.0 …</code>, <code>ip route … &lt;AD&gt;</code></td></tr>
+            <tr><td>IPv6 static rules (link-local needs interface)</td><td><code>ipv6 unicast-routing</code>, <code>ipv6 route ::/0 …</code>, <code>show ipv6 route static</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Why students get it wrong</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>"Lowest AD always wins"</td><td>AD is memorised first</td><td>LPM first. AD only between routes to the SAME prefix/length.</td></tr>
+            <tr><td>Comparing <code>[90/3072]</code> with <code>[110/2]</code> by metric</td><td>"2 is smaller"</td><td>Different protocols → AD decides (90 wins). Metrics are never compared across protocols.</td></tr>
+            <tr><td>Reading <code>[1/0]</code> as metric 1</td><td>Order forgotten</td><td>[AD/metric] → AD 1, metric 0.</td></tr>
+            <tr><td>The default route is "the best route"</td><td>It matches everything</td><td>/0 is the LEAST specific; used only when nothing else matches.</td></tr>
+            <tr><td>Wildcard in <code>ip route</code></td><td>OSPF/ACL habit</td><td>Static routes use a SUBNET mask (255.255.255.0), never 0.0.0.255.</td></tr>
+            <tr><td>Floating AD lower than primary</td><td>"Lower = backup" confusion</td><td>Backup must have a HIGHER AD (e.g. &gt; 110 over OSPF).</td></tr>
+            <tr><td>Forgetting the floating AD</td><td>Copy-paste of the primary command</td><td>Same AD = ECMP (two <code>via</code> lines), not a backup.</td></tr>
+            <tr><td>Floating route missing from <code>show ip route</code> = broken</td><td>Expect every configured route to show</td><td>Normal while the primary is up. Check <code>show run | include ip route</code>.</td></tr>
+            <tr><td>Static route installed even if next hop is unreachable</td><td>Config = table</td><td>Not installed until the next hop resolves.</td></tr>
+            <tr><td>Configuring only one direction</td><td>"Ping goes there, job done"</td><td>Every router on the path needs a route BACK to the source.</td></tr>
+            <tr><td><code>ip default-gateway</code> on a router</td><td>Sounds like a default route</td><td>It is for L2 switches / hosts with routing OFF. Routers use <code>ip route 0.0.0.0 0.0.0.0 …</code>.</td></tr>
+            <tr><td>IPv6 route with only <code>fe80::2</code> as next hop</td><td>IPv4 habit</td><td>Link-local needs the exit interface: <code>g0/0 fe80::2</code>.</td></tr>
+            <tr><td>IPv6 routes don't forward</td><td>IPv4 routing is on by default</td><td><code>ipv6 unicast-routing</code> is OFF by default.</td></tr>
+            <tr><td>The router changes the IPs at each hop</td><td>Mixing up L2 and L3</td><td>MACs change, IPs stay (without NAT), TTL − 1.</td></tr>
+            <tr><td>EIGRP AS number can differ (like OSPF process ID)</td><td>Mixing the two protocols</td><td>EIGRP AS must match between neighbours.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>Read every route as: code, prefix/mask, [AD/metric], next hop, age, exit interface. Gateway of last resort = the default route in use.</li>
+          <li>Each up interface adds C (subnet) + L (own IP /32).</li>
+          <li>Decision order: longest prefix → lowest AD → lowest metric → ECMP. Never compare metrics across protocols.</li>
+          <li>AD: 0, 1, 20, 90, 110, 115, 120, 170, 200, 255.</li>
+          <li><code>ip route &lt;net&gt; &lt;mask&gt; &lt;next-hop|int|int next-hop&gt; [AD]</code> builds network, host (/32), default (0/0) and floating (higher AD) routes.</li>
+          <li>Static routes install only when the next hop resolves; always configure the return route.</li>
+          <li>IPv6: <code>ipv6 unicast-routing</code>, prefix length instead of mask, link-local next hop needs the interface.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain route selection and static routes in 3 sentences</strong> — say it out loud (or write it) before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>For every packet the router picks the matching route with the longest prefix; only when several sources offer the exact same prefix does it keep the one with the lowest administrative distance, and inside one protocol the lowest metric, installing equal routes together as ECMP. A static route is typed as <code>ip route</code> network, subnet mask, next hop or exit interface and an optional AD, and it is only installed when its next hop is reachable. A /32 makes it a host route, 0.0.0.0 0.0.0.0 makes it the default route (gateway of last resort), and an AD higher than the primary's makes it a floating backup.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <p class="muted small">Opens YouTube at the exact chapter.</p>
+        <div data-render="videos" data-objectives="3.1 3.2 3.3"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jeremy ends each video with his own quiz questions. They are not copied here; jump straight to them:</p>
+        <div data-render="video-quizzes" data-objectives="3.1 3.2 3.3"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <p class="muted small">Original exam-style questions. Every answer is saved for the analytics page.</p>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <p class="muted small">Exam-style exhibit questions. Read the output first, then answer.</p>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="print-columns">
+          <div class="table-wrap"><table class="compare-table">
+            <thead><tr><th colspan="2">Routing in 30 seconds</th></tr></thead>
+            <tbody>
+              <tr><td>Route line</td><td>Code · prefix/len · [AD/metric] · via next hop · age · exit interface</td></tr>
+              <tr><td>C / L</td><td>Connected subnet / own IP /32 (AD 0)</td></tr>
+              <tr><td>Codes</td><td>S static · S* static default · O OSPF · O*E2 OSPF ext default · D EIGRP · D EX ext · R RIP · B BGP</td></tr>
+              <tr><td>Decision</td><td>LPM → AD → metric → ECMP ("Long Aunties Make Excellent nasi lemak")</td></tr>
+              <tr><td>AD</td><td>C 0 · S 1 · eBGP 20 · EIGRP 90 · OSPF 110 · IS-IS 115 · RIP 120 · EIGRP ext 170 · iBGP 200 · 255 never</td></tr>
+              <tr><td>Metrics</td><td>RIP hops (max 15) · EIGRP BW + delay · OSPF cost · static 0</td></tr>
+              <tr><td>EIGRP</td><td>224.0.0.10 · Hello 5 / Hold 15 · AS must match</td></tr>
+              <tr><td>Network route</td><td><code>ip route 192.168.3.0 255.255.255.0 10.0.12.2</code></td></tr>
+              <tr><td>Host route</td><td><code>ip route 192.168.3.10 255.255.255.255 10.0.13.2</code></td></tr>
+              <tr><td>Default route</td><td><code>ip route 0.0.0.0 0.0.0.0 203.0.113.1</code> → S*, gateway of last resort</td></tr>
+              <tr><td>Floating</td><td><code>… 10.0.13.2 5</code> — AD higher than primary (&gt;1 static, &gt;90 EIGRP, &gt;110 OSPF)</td></tr>
+              <tr><td>Next hop types</td><td>Next hop (recursive) · exit int (proxy ARP, serial only) · fully specified</td></tr>
+              <tr><td>Installed if</td><td>Next hop reachable / exit interface up</td></tr>
+              <tr><td>Per hop</td><td>MACs change · IPs stay · TTL − 1</td></tr>
+              <tr><td>IPv6</td><td><code>ipv6 unicast-routing</code> · <code>ipv6 route ::/0 2001:db8::1</code> · link-local: <code>g0/0 fe80::2</code></td></tr>
+              <tr><td>Verify</td><td><code>show ip route</code> · <code>show ip route static</code> · <code>show ip route &lt;ip&gt;</code> · <code>show run | include ip route</code> · <code>traceroute</code></td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <p class="no-print"><button type="button" class="btn btn-sm" onclick="window.print()">🖨 Print this page</button></p>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-1.6">1.6 IPv4 addressing &amp; subnetting</a></td><td>Block sizes and binary AND = longest prefix match</td></tr>
+            <tr><td><a href="../index.html#obj-1.8">1.8 IPv6 addressing</a></td><td>Prefixes and link-local next hops for IPv6 static routes</td></tr>
+            <tr><td><a href="../notes/ospf.html#term-ospf">3.4 OSPF</a></td><td>O routes, AD 110, cost metric, <code>default-information originate</code></td></tr>
+            <tr><td><a href="../notes/ospf.html#term-ecmp">3.4 OSPF ECMP</a></td><td>Equal-cost paths vs floating static backups</td></tr>
+            <tr><td><a href="../index.html#obj-3.5">3.5 FHRP</a></td><td>Hosts' default gateway redundancy (not a route)</td></tr>
+            <tr><td><a href="../index.html#obj-5.6">5.6 ACLs</a></td><td>Wildcard masks — not used in <code>ip route</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <p class="muted small">Your error log for questions you got wrong in Boson ExSim-Max, Cisco Press OCG practice tests, Cisco U or Jeremy's quizzes. Mistakes logged here are counted on the analytics page.</p>
+        <div data-render="practice-log" data-objectives="3.1 3.2 3.3"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

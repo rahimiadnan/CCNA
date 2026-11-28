@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ACLs deep dive · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="acl">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D5"></span> <span class="obj-id">5.6</span> Configure and verify access control lists</p>
+          <h1>ACLs &amp; wildcard masks — deep dive</h1>
+          <p class="meta">
+            <span>🔥 Your hard topic</span>
+            <span>⏱ ~70 min read + 30–40 min lab</span>
+            <span>Jeremy: Day 34–35 + labs</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-5.6">⬅ Objective 5.6 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>An ACL is an ordered list of permit/deny lines.</strong> The router checks it top-down; the <strong>first match wins</strong> and checking stops.</li>
+          <li><strong>Every ACL ends with an invisible "deny everything".</strong> A list with only deny lines blocks ALL traffic.</li>
+          <li><strong>Standard ACLs</strong> check the source IP only (place near the <strong>destination</strong>). <strong>Extended ACLs</strong> check protocol, source, destination and ports (place near the <strong>source</strong>).</li>
+          <li><strong>Wildcard masks</strong> say which bits must match: 0 = must match, 1 = ignore. Wildcard = 255.255.255.255 − subnet mask.</li>
+          <li><strong>Apply</strong> with <code>ip access-group</code> on an interface (in or out), or <code>access-class</code> on VTY lines to protect Telnet/SSH.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Domain 5 (Security Fundamentals) is 15%. 5.6 is one of only three "configure and verify" objectives in that domain.</td></tr>
+            <tr><td>Question types</td><td>Pick the wildcard, list the matched range, choose where to place the ACL, read <code>show access-lists</code> counters, find why traffic is blocked.</td></tr>
+            <tr><td>Real life</td><td>ACLs protect management access, filter traffic between departments, and select traffic for NAT and QoS.</td></tr>
+            <tr><td>Links to other topics</td><td>Same wildcard maths as the OSPF <code>network</code> command (3.4); ports from TCP/UDP (1.5) and IP services (4.x); NAT uses ACLs to select traffic (4.1).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>A rule list on a router. Each line says "permit" or "deny" for packets that match it.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>By default a router forwards everything it has a route for. ACLs let you say who may talk to whom, and with which application.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>When a packet enters or leaves an interface with an ACL, the router reads the lines from top to bottom. The first line that matches decides. No match at all → dropped.</td></tr>
+            <tr><th scope="row">Real life?</th><td>Like a condo guardhouse with a visitor list: the guard reads the list from the top, stops at the first line with your name, and anyone not on the list is turned away.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of the guardhouse at the entrance of a condo in Petaling Jaya, and the Touch 'n Go lanes on the PLUS highway.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>ACL term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>The guard's visitor list, read from the top</td><td>ACL lines, top-down</td><td>The guard stops at the first line that mentions you.</td></tr>
+            <tr><td>"Not on the list = cannot enter"</td><td>Implicit deny</td><td>Anyone who matches no line is turned away, even though nobody wrote that rule.</td></tr>
+            <tr><td>Checking only which block you come FROM</td><td>Standard ACL (source only)</td><td>The guard does not know where you are going, so he must stand right at the door of the block he protects (near the destination).</td></tr>
+            <tr><td>Checking who you are, which unit you visit and why (Grab delivery vs guest)</td><td>Extended ACL (source, destination, protocol, port)</td><td>Full detail, so you can stop the wrong visitor at the main gate (near the source).</td></tr>
+            <tr><td>"All units on level 12" vs "only unit 12-05"</td><td>Wildcard 0.0.0.255 vs <code>host</code></td><td>The wildcard says which digits must match exactly and which can be anything.</td></tr>
+            <tr><td>Postcode 47xxx = all of Petaling Jaya</td><td>Wildcard: fixed part + "don't care" part</td><td>The first digits must match; the rest can be anything.</td></tr>
+            <tr><td>Guard at the entrance vs guard at the exit</td><td><code>in</code> vs <code>out</code></td><td>Same guard, but he checks people entering or leaving the door.</td></tr>
+            <tr><td>Only residents may use the lift lobby card reader to the management office</td><td><code>access-class</code> on VTY lines</td><td>Controls who can reach the router itself, not who passes through.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3 id="key-terms">0. Key terms</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr id="term-acl"><td><strong>ACL</strong></td><td>Access Control List: ordered permit/deny lines (ACEs), checked top-down, first match wins, implicit deny at the end.</td></tr>
+            <tr><td><strong>ACE</strong></td><td>Access Control Entry: one line of an ACL.</td></tr>
+            <tr id="term-wildcard-mask"><td><strong>Wildcard mask</strong></td><td>Inverse mask. A 0 bit means "this bit must match"; a 1 bit means "ignore this bit". Example: <code>0.0.0.255</code> = first three octets must match.</td></tr>
+            <tr><td><strong>Implicit deny</strong></td><td>Invisible last line: <code>deny any</code> (standard) / <code>deny ip any any</code> (extended). No match counter.</td></tr>
+            <tr><td><strong>Inbound / outbound</strong></td><td>In = checked as the packet enters the interface (before routing). Out = checked as it leaves (after routing).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>1. How a router processes an ACL</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Rule</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Top-down</td><td>Lines are checked in sequence-number order (10, 20, 30…).</td></tr>
+            <tr><td>First match wins</td><td>The first matching line's action (permit/deny) is taken. Later lines are not checked.</td></tr>
+            <tr><td>Implicit deny</td><td>No line matched → packet dropped.</td></tr>
+            <tr><td>One per interface, per direction, per protocol</td><td>One IPv4 ACL in + one IPv4 ACL out per interface. A new <code>ip access-group … in</code> replaces the old one.</td></tr>
+            <tr><td>Empty or missing ACL</td><td>If <code>ip access-group</code> points to an ACL that does not exist, all traffic is permitted.</td></tr>
+            <tr><td>Router's own traffic</td><td>An outbound ACL does not filter packets the router itself creates (e.g. its own pings or routing updates).</td></tr>
+          </tbody>
+        </table></div>
+
+        <div class="stepper" aria-label="A packet walking down an ACL">
+          <svg viewBox="0 0 700 300" role="img" aria-label="An FTP packet checked against ACL LAN1-TO-SRV lines 10 to 50">
+            <g font-size="13">
+              <rect data-step="1" x="20" y="120" width="130" height="60" rx="10" style="fill: var(--surface-3); stroke: var(--yellow); stroke-width: 2"></rect>
+              <text data-step="1" x="85" y="145" text-anchor="middle" font-weight="700">FTP packet</text>
+              <text data-step="1" x="85" y="165" text-anchor="middle" font-size="11">192.168.1.10 → .3.100:21</text>
+              <g data-step="2"><rect x="200" y="20" width="480" height="40" rx="6" style="fill: var(--surface-2); stroke: var(--muted)"></rect><text x="214" y="45">10 permit tcp 192.168.1.0/24 → host .3.100 eq www</text></g>
+              <g data-step="3"><rect x="200" y="70" width="480" height="40" rx="6" style="fill: var(--surface-2); stroke: var(--muted)"></rect><text x="214" y="95">20 permit tcp 192.168.1.0/24 → host .3.100 eq 443</text></g>
+              <g data-step="4"><rect x="200" y="120" width="480" height="40" rx="6" style="fill: var(--surface-2); stroke: var(--muted)"></rect><text x="214" y="145">30 permit icmp 192.168.1.0/24 → host .3.100</text></g>
+              <g data-step="5 6"><rect x="200" y="170" width="480" height="40" rx="6" style="fill: rgba(var(--red-rgb), .2); stroke: var(--red)"></rect><text x="214" y="195">40 deny ip any → host .3.100   ← MATCH</text></g>
+              <g data-step="6"><rect x="200" y="220" width="480" height="40" rx="6" style="fill: var(--surface-2); stroke: var(--muted); stroke-dasharray: 4 3"></rect><text x="214" y="245">50 permit ip any any   (never checked)</text></g>
+              <text x="440" y="285" text-anchor="middle" font-size="11">(implicit deny ip any any)</text>
+            </g>
+          </svg>
+          <ol class="stepper-steps">
+            <li><strong>Packet arrives.</strong> PC1 (192.168.1.10) opens FTP (TCP 21) to the server 192.168.3.100. It enters R1 G0/1, where ACL LAN1-TO-SRV is applied <strong>inbound</strong>.</li>
+            <li><strong>Line 10:</strong> TCP, source in 192.168.1.0/24, destination the server — but port 80 (www) ≠ 21. <strong>No match</strong> → next line.</li>
+            <li><strong>Line 20:</strong> port 443 ≠ 21. <strong>No match</strong> → next line.</li>
+            <li><strong>Line 30:</strong> protocol ICMP ≠ TCP. <strong>No match</strong> → next line.</li>
+            <li><strong>Line 40:</strong> <code>deny ip any host 192.168.3.100</code>. <code>ip</code> matches every protocol, <code>any</code> matches the source, the destination matches → <strong>MATCH → deny</strong>. The packet is dropped and the line 40 counter increases.</li>
+            <li><strong>Stop.</strong> Line 50 (<code>permit ip any any</code>) is never checked for this packet. If no line had matched, the invisible implicit deny would have dropped it.</li>
+          </ol>
+        </div>
+
+        <h3>2. Standard vs extended vs named</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th></th><th>Standard</th><th>Extended</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Numbers</th><td>1–99, 1300–1999</td><td>100–199, 2000–2699</td></tr>
+            <tr><th scope="row">Matches</th><td>Source IP only</td><td>Protocol, source IP, destination IP, source/destination ports, options</td></tr>
+            <tr><th scope="row">Place it</th><td>As close to the <strong>destination</strong> as possible</td><td>As close to the <strong>source</strong> as possible</td></tr>
+            <tr><th scope="row">Why there</th><td>It cannot see the destination; near the source it would block that source from everything</td><td>Drops unwanted traffic early, saving bandwidth</td></tr>
+            <tr><th scope="row">Named form</th><td><code>ip access-list standard NAME</code></td><td><code>ip access-list extended NAME</code></td></tr>
+            <tr><th scope="row">No wildcard typed</th><td>Assumes <code>0.0.0.0</code> (one host)</td><td>Must give wildcard or <code>host</code>/<code>any</code></td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Named ACL feature</th><th>How</th></tr></thead>
+          <tbody>
+            <tr><td>Create / enter</td><td><code>ip access-list extended LAN1-TO-SRV</code> → ACL config mode</td></tr>
+            <tr><td>Sequence numbers</td><td>Lines get 10, 20, 30… automatically</td></tr>
+            <tr><td>Insert a line</td><td>Type it with a number in a gap, e.g. <code>15 deny …</code></td></tr>
+            <tr><td>Delete one line</td><td><code>no 20</code></td></tr>
+            <tr><td>Renumber</td><td><code>ip access-list resequence LAN1-TO-SRV 10 10</code> (global config)</td></tr>
+            <tr><td>Numbered ACLs</td><td>Can also be edited this way with <code>ip access-list standard 10</code>; with <code>no access-list 10</code> the WHOLE list is deleted</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>3. Wildcard masks</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Prefix</th><th>Subnet mask</th><th>Wildcard</th><th>Addresses matched</th></tr></thead>
+          <tbody>
+            <tr><td>/32</td><td>255.255.255.255</td><td>0.0.0.0 (= <code>host</code>)</td><td>1</td></tr>
+            <tr><td>/30</td><td>255.255.255.252</td><td>0.0.0.3</td><td>4</td></tr>
+            <tr><td>/26</td><td>255.255.255.192</td><td>0.0.0.63</td><td>64</td></tr>
+            <tr><td>/24</td><td>255.255.255.0</td><td>0.0.0.255</td><td>256</td></tr>
+            <tr><td>/22</td><td>255.255.252.0</td><td>0.0.3.255</td><td>1,024</td></tr>
+            <tr><td>/20</td><td>255.255.240.0</td><td>0.0.15.255</td><td>4,096</td></tr>
+            <tr><td>/16</td><td>255.255.0.0</td><td>0.0.255.255</td><td>65,536</td></tr>
+            <tr><td>/0</td><td>0.0.0.0</td><td>255.255.255.255 (= <code>any</code>)</td><td>all</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-memorize"><p>Wildcard = 255.255.255.255 − subnet mask, octet by octet. Each wildcard octet is always (block size − 1): 3, 7, 15, 31, 63, 127 or 255.</p></div>
+
+        <h3>4. Extended ACL syntax and ports</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Part</th><th>Example</th><th>Note</th></tr></thead>
+          <tbody>
+            <tr><td>Action</td><td><code>permit</code> / <code>deny</code></td><td>Optional sequence number first in named ACLs</td></tr>
+            <tr><td>Protocol</td><td><code>ip</code>, <code>tcp</code>, <code>udp</code>, <code>icmp</code></td><td><code>ip</code> = every IP protocol</td></tr>
+            <tr><td>Source + [port]</td><td><code>192.168.1.0 0.0.0.255</code></td><td>Source port is rarely used (clients use random high ports)</td></tr>
+            <tr><td>Destination + [port]</td><td><code>host 192.168.3.100 eq 443</code></td><td>The port goes right AFTER the address it belongs to</td></tr>
+            <tr><td>Operators</td><td><code>eq</code>, <code>neq</code>, <code>gt</code>, <code>lt</code>, <code>range 20 21</code></td><td>Only with <code>tcp</code>/<code>udp</code></td></tr>
+            <tr><td>Options</td><td><code>established</code>, <code>log</code></td><td><code>established</code> = TCP with ACK or RST set</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Service</th><th>Protocol</th><th>Port</th><th>IOS keyword</th></tr></thead>
+          <tbody>
+            <tr><td>FTP data / control</td><td>TCP</td><td>20 / 21</td><td><code>ftp-data</code> / <code>ftp</code></td></tr>
+            <tr><td>SSH</td><td>TCP</td><td>22</td><td>use <code>22</code></td></tr>
+            <tr><td>Telnet</td><td>TCP</td><td>23</td><td><code>telnet</code></td></tr>
+            <tr><td>SMTP</td><td>TCP</td><td>25</td><td><code>smtp</code></td></tr>
+            <tr><td>DNS</td><td>UDP (and TCP)</td><td>53</td><td><code>domain</code></td></tr>
+            <tr><td>DHCP server / client</td><td>UDP</td><td>67 / 68</td><td><code>bootps</code> / <code>bootpc</code></td></tr>
+            <tr><td>TFTP</td><td>UDP</td><td>69</td><td><code>tftp</code></td></tr>
+            <tr><td>HTTP</td><td>TCP</td><td>80</td><td><code>www</code></td></tr>
+            <tr><td>POP3</td><td>TCP</td><td>110</td><td><code>pop3</code></td></tr>
+            <tr><td>NTP</td><td>UDP</td><td>123</td><td><code>ntp</code></td></tr>
+            <tr><td>SNMP / SNMP trap</td><td>UDP</td><td>161 / 162</td><td><code>snmp</code> / <code>snmptrap</code></td></tr>
+            <tr><td>HTTPS</td><td>TCP</td><td>443</td><td>use <code>443</code></td></tr>
+            <tr><td>Syslog</td><td>UDP</td><td>514</td><td><code>syslog</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>5. In vs out — think like the router</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Direction</th><th>Checked when</th><th>Typical use</th></tr></thead>
+          <tbody>
+            <tr><td><code>in</code></td><td>The packet ENTERS the interface, before the routing lookup</td><td>Extended ACL on the LAN interface nearest the source</td></tr>
+            <tr><td><code>out</code></td><td>The packet LEAVES the interface, after the routing lookup</td><td>Standard ACL on the interface leading into the destination LAN</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>Draw an arrow for the traffic flow. Where the arrow goes INTO the router, it is <code>in</code>; where it comes OUT of the router, it is <code>out</code>. Remember the reply traffic flows the other way.</p></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <h3>Configuration example</h3>
+        <div class="cli-block" data-title="R1">
+<pre>! G0/1 = 192.168.1.1/24 (LAN1) · server 192.168.3.100 is behind R3
+! Extended named ACL near the SOURCE, inbound on the LAN1 interface
+R1(config)# ip access-list extended LAN1-TO-SRV
+R1(config-ext-nacl)# 10 permit tcp 192.168.1.0 0.0.0.255 host 192.168.3.100 eq www
+R1(config-ext-nacl)# 20 permit tcp 192.168.1.0 0.0.0.255 host 192.168.3.100 eq 443
+R1(config-ext-nacl)# 30 permit icmp 192.168.1.0 0.0.0.255 host 192.168.3.100
+R1(config-ext-nacl)# 40 deny ip any host 192.168.3.100
+R1(config-ext-nacl)# 50 permit ip any any
+R1(config-ext-nacl)# exit
+R1(config)# interface g0/1
+R1(config-if)# ip access-group LAN1-TO-SRV in</pre>
+        </div>
+        <div class="cli-block" data-title="R2">
+<pre>! G0/2 = 192.168.2.1/24 (LAN2). Standard ACL near the DESTINATION, outbound
+R2(config)# access-list 10 deny 192.168.1.0 0.0.0.255
+R2(config)# access-list 10 permit any
+R2(config)# interface g0/2
+R2(config-if)# ip access-group 10 out</pre>
+        </div>
+        <div class="cli-block" data-title="R3">
+<pre>! Only LAN2 may open Telnet/SSH sessions to R3
+R3(config)# access-list 20 permit 192.168.2.0 0.0.0.255
+R3(config)# line vty 0 4
+R3(config-line)# access-class 20 in</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td>Lines 10–30 before line 40</td><td>Specific permits first, then the deny for "everything else to the server". Reversed, line 40 would block web too.</td></tr>
+            <tr><td><code>50 permit ip any any</code></td><td>Without it, the implicit deny would block LAN1 from every other network as well.</td></tr>
+            <tr><td><code>access-list 10 permit any</code></td><td>Without it, LAN2 would receive nothing from anyone (only the deny line exists).</td></tr>
+            <tr><td><code>ip access-group 10 out</code> on R2 G0/2</td><td>Standard ACL near the destination: LAN1 can still reach the server LAN.</td></tr>
+            <tr><td><code>access-class 20 in</code></td><td>Filters who may open a VTY session to R3 itself. Traffic passing through R3 is not affected.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Command reference</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h3>Reading <code>show access-lists</code></h3>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show access-lists
+Standard IP access list 10
+    10 deny   192.168.1.0, wildcard bits 0.0.0.255 (12 matches)
+    20 permit any (340 matches)
+Extended IP access list LAN1-TO-SRV
+    10 permit tcp 192.168.1.0 0.0.0.255 host 192.168.3.100 eq www (24 matches)
+    20 permit tcp 192.168.1.0 0.0.0.255 host 192.168.3.100 eq 443 (31 matches)
+    30 permit icmp 192.168.1.0 0.0.0.255 host 192.168.3.100 (8 matches)
+    40 deny ip any host 192.168.3.100 (4 matches)
+    50 permit ip any any (120 matches)</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Part</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>Standard IP access list 10</code></td><td>Type and name/number of the ACL.</td></tr>
+            <tr><td><code>10</code>, <code>20</code> …</td><td>Sequence numbers (also on numbered ACLs).</td></tr>
+            <tr><td><code>wildcard bits 0.0.0.255</code></td><td>How a standard ACL shows its wildcard.</td></tr>
+            <tr><td><code>eq www</code></td><td>IOS shows port 80 by its keyword.</td></tr>
+            <tr><td><code>(24 matches)</code></td><td>How many packets hit this line. No counter shown = 0 matches.</td></tr>
+            <tr><td>No implicit deny line</td><td>The implicit deny is never shown and has no counter. Add <code>deny ip any any log</code> if you want to count drops.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Reading <code>show ip interface</code></h3>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show ip interface g0/1
+GigabitEthernet0/1 is up, line protocol is up
+  Internet address is 192.168.1.1/24
+  ...
+  Outgoing access list is not set
+  Inbound  access list is LAN1-TO-SRV
+! (output trimmed)</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line</th><th>What it tells you</th></tr></thead>
+          <tbody>
+            <tr><td><code>Outgoing access list is not set</code></td><td>No ACL applied <code>out</code> on this interface.</td></tr>
+            <tr><td><code>Inbound access list is LAN1-TO-SRV</code></td><td>The named ACL is applied <code>in</code> — correct for an extended ACL near the source.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="troubleshooting">Troubleshooting flowchart: traffic blocked or allowed unexpectedly?</h3>
+        <div class="flowchart">
+          <svg viewBox="0 0 760 640" role="img" aria-label="Flowchart: checks to run when an ACL does not behave as expected">
+            <defs>
+              <marker id="fc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" style="fill: var(--muted)"></path>
+              </marker>
+            </defs>
+            <g font-size="14">
+              <g><rect x="20" y="20" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="43" font-weight="700">1. Is the ACL applied at all?</text><text x="36" y="63" font-size="12">show ip interface (in/out access list)</text></g>
+              <g><rect x="20" y="98" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="121" font-weight="700">2. Right interface and right direction?</text><text x="36" y="141" font-size="12">draw the traffic arrow: in vs out</text></g>
+              <g><rect x="20" y="176" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="199" font-weight="700">3. Does the expected line's counter rise?</text><text x="36" y="219" font-size="12">clear access-list counters → test → show access-lists</text></g>
+              <g><rect x="20" y="254" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="277" font-weight="700">4. Is an earlier line matching first?</text><text x="36" y="297" font-size="12">broad permit/deny above a specific line</text></g>
+              <g><rect x="20" y="332" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="355" font-weight="700">5. Wildcard correct?</text><text x="36" y="375" font-size="12">0.0.0.255, not 255.255.255.0</text></g>
+              <g><rect x="20" y="410" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="433" font-weight="700">6. Only deny lines (no permit)?</text><text x="36" y="453" font-size="12">implicit deny drops everything else</text></g>
+              <g><rect x="20" y="488" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="511" font-weight="700">7. Standard ACL placed near the source?</text><text x="36" y="531" font-size="12">it then blocks that source from everything</text></g>
+              <g><rect x="20" y="566" width="400" height="54" rx="8" style="fill: rgba(var(--green-rgb), .2); stroke: var(--green); stroke-width: 2"></rect><text x="36" y="598" font-weight="700">✓ ACL behaves as intended</text></g>
+            </g>
+            <g font-size="13">
+              <g><rect x="480" y="20" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="52"><tspan font-family="monospace">ip access-group X in|out</tspan></text></g>
+              <g><rect x="480" y="98" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="121">Remove it and apply on the</text><text x="494" y="140">correct interface/direction</text></g>
+              <g><rect x="480" y="176" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="199">Traffic is not taking the path</text><text x="494" y="218">you think — check routing</text></g>
+              <g><rect x="480" y="254" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="277">Insert the specific line with a</text><text x="494" y="296">lower sequence number</text></g>
+              <g><rect x="480" y="332" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="364">Fix the wildcard (255 − mask)</text></g>
+              <g><rect x="480" y="410" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="442">Add <tspan font-family="monospace">permit any</tspan> at the end</text></g>
+              <g><rect x="480" y="488" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="511">Move it outbound on the</text><text x="494" y="530">interface nearest the destination</text></g>
+            </g>
+            <g style="stroke: var(--muted); stroke-width: 2" marker-end="url(#fc-arrow)">
+              <line x1="220" y1="74" x2="220" y2="96"></line>
+              <line x1="220" y1="152" x2="220" y2="174"></line>
+              <line x1="220" y1="230" x2="220" y2="252"></line>
+              <line x1="220" y1="308" x2="220" y2="330"></line>
+              <line x1="220" y1="386" x2="220" y2="408"></line>
+              <line x1="220" y1="464" x2="220" y2="486"></line>
+              <line x1="220" y1="542" x2="220" y2="564"></line>
+              <line x1="420" y1="47" x2="478" y2="47"></line>
+              <line x1="420" y1="125" x2="478" y2="125"></line>
+              <line x1="420" y1="203" x2="478" y2="203"></line>
+              <line x1="420" y1="281" x2="478" y2="281"></line>
+              <line x1="420" y1="359" x2="478" y2="359"></line>
+              <line x1="420" y1="437" x2="478" y2="437"></line>
+              <line x1="420" y1="515" x2="478" y2="515"></line>
+            </g>
+            <g font-size="12" font-weight="700">
+              <text x="228" y="90">Yes</text><text x="430" y="40">No</text>
+              <text x="228" y="168">Yes</text><text x="430" y="118">No</text>
+              <text x="228" y="246">Yes</text><text x="430" y="196">No</text>
+              <text x="228" y="324">No</text><text x="430" y="274">Yes</text>
+              <text x="228" y="402">Yes</text><text x="430" y="352">No</text>
+              <text x="228" y="480">No</text><text x="430" y="430">Yes</text>
+              <text x="228" y="558">No</text><text x="430" y="508">Yes</text>
+            </g>
+          </svg>
+        </div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) Wildcard from a prefix. A host is 10.10.9.20/21. What wildcard matches its whole subnet, and what is the network ID for the ACL line?</p>
+          <div class="calc-field"><label for="c1a">Wildcard</label><input id="c1a" type="text" data-answer="0.0.7.255"></div>
+          <div class="calc-field"><label for="c1b">Network ID</label><input id="c1b" type="text" data-answer="10.10.8.0"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution (binary walkthrough)</summary>
+            <div class="binary-walk" data-ip="10.10.9.20" data-prefix="21" data-tasks="wildcard network broadcast"></div>
+            <div class="box-tip"><p>ACL line: <code>access-list 20 permit 10.10.8.0 0.0.7.255</code>. Shortcut: /21 → mask 255.255.248.0 → wildcard 255 − 248 = 7 in octet 3, 255 in octet 4.</p></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) Which addresses match? <code>access-list 10 permit 172.16.32.0 0.0.15.255</code>. Give the last matched address, and say whether 172.16.45.9 and 172.16.48.1 match (yes / no).</p>
+          <div class="calc-field"><label for="c2a">Last matched address</label><input id="c2a" type="text" data-answer="172.16.47.255"></div>
+          <div class="calc-field"><label for="c2b">172.16.45.9 matches?</label><input id="c2b" type="text" data-answer="yes|y"></div>
+          <div class="calc-field"><label for="c2c">172.16.48.1 matches?</label><input id="c2c" type="text" data-answer="no|n"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1 — block size. Wildcard octet 3 = 15 → block of 16. Start = 32. End = 32 + 15 = <strong>47</strong>. Octet 4 = 255 → anything. Range: 172.16.32.0 – <strong>172.16.47.255</strong> (= 172.16.32.0/20).</li>
+              <li>172.16.<strong>45</strong>.9: 32 ≤ 45 ≤ 47 → <strong>yes</strong>. 172.16.<strong>48</strong>.1: 48 &gt; 47 → <strong>no</strong> (48 starts the next block).</li>
+              <li>Method 2 — binary (below): 0.0.15.255 is the inverse of a /20 mask. AND 172.16.45.9 with the /20 mask → 172.16.32.0 = the ACL address → match. For 172.16.48.1: 48 = 0011 0000 and 32 = 0010 0000 differ in a "must match" bit (the 16-bit) → no match.</li>
+            </ol>
+            <div class="binary-walk" data-ip="172.16.32.0" data-prefix="20" data-tasks="network broadcast inrange" data-test-ip="172.16.45.9"></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">3) How many addresses does wildcard <code>0.0.3.255</code> match?</p>
+          <div class="calc-field"><label for="c3">Addresses</label><input id="c3" type="text" data-answer="1024|1,024"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <div class="table-wrap"><table class="compare-table">
+              <thead><tr><th>Method</th><th>Working</th><th>Result</th></tr></thead>
+              <tbody>
+                <tr><td>1 — count the 1-bits</td><td>3 = 0000 0011 → 2 bits; 255 = 1111 1111 → 8 bits; total 10 "don't care" bits → 2<sup>10</sup></td><td><strong>1024</strong></td></tr>
+                <tr><td>2 — multiply octet ranges</td><td>(3 + 1) × (255 + 1) = 4 × 256</td><td><strong>1024</strong></td></tr>
+              </tbody>
+            </table></div>
+            <div class="box-tip"><p>0.0.3.255 is the wildcard of a /22 (32 − 10 = 22). Both methods agree: 1,024 addresses.</p></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">4) Smallest single ACL line. Write the address and wildcard that match exactly 192.168.4.0 – 192.168.7.255.</p>
+          <div class="calc-field"><label for="c4a">Address</label><input id="c4a" type="text" data-answer="192.168.4.0"></div>
+          <div class="calc-field"><label for="c4b">Wildcard</label><input id="c4b" type="text" data-answer="0.0.3.255"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1 — size. 4 values in octet 3 (4, 5, 6, 7) × 256 = 1,024 = 2<sup>10</sup> → 10 host bits → /22 → wildcard <strong>0.0.3.255</strong>. Start 4 is a multiple of 4 → it is a real block → address <strong>192.168.4.0</strong>.</li>
+              <li>Method 2 — binary of octet 3: 4 = 0000 01<strong>00</strong>, 7 = 0000 01<strong>11</strong>. Only the last 2 bits change → wildcard bits 0000 0011 = 3; octet 4 changes completely → 255. Same answer: <code>192.168.4.0 0.0.3.255</code>.</li>
+              <li>Trap: 192.168.6.0 – 192.168.9.255 is also 4 values but does NOT start on a multiple of 4 → it needs TWO lines (6–7 and 8–9).</li>
+            </ol>
+          </details>
+        </div>
+
+        <h2 id="mini-lab">Mini lab (Packet Tracer)</h2>
+        <div class="mini-lab">
+          <div class="topology">
+            <svg viewBox="0 0 760 230" role="img" aria-label="Lab topology: PC1 - R1 - R2 - R3 - server, with PC2 on R2">
+              <g style="stroke: var(--muted); stroke-width: 3">
+                <line x1="95" y1="165" x2="190" y2="80"></line>
+                <line x1="250" y1="80" x2="350" y2="80"></line>
+                <line x1="410" y1="80" x2="510" y2="80"></line>
+                <line x1="570" y1="80" x2="665" y2="165"></line>
+                <line x1="380" y1="105" x2="380" y2="160"></line>
+              </g>
+              <g font-size="13" text-anchor="middle">
+                <rect x="40" y="165" width="110" height="44" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="95" y="185" font-weight="700">PC1</text><text x="95" y="201" font-size="11">192.168.1.10/24</text>
+                <rect x="325" y="160" width="110" height="44" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="380" y="180" font-weight="700">PC2 (admin)</text><text x="380" y="196" font-size="11">192.168.2.10/24</text>
+                <rect x="190" y="55" width="60" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="220" y="85" font-weight="700">R1</text>
+                <rect x="350" y="55" width="60" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="380" y="85" font-weight="700">R2</text>
+                <rect x="510" y="55" width="60" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="540" y="85" font-weight="700">R3</text>
+                <rect x="610" y="165" width="110" height="44" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="665" y="185" font-weight="700">SRV</text><text x="665" y="201" font-size="11">192.168.3.100/24</text>
+                <text x="300" y="70" font-size="11">10.0.12.0/30</text>
+                <text x="460" y="70" font-size="11">10.0.23.0/30</text>
+                <text x="150" y="135" font-size="10">G0/1 .1.1 (ACL in)</text>
+                <text x="440" y="140" font-size="10">G0/2 .2.1 (ACL 10 out)</text>
+                <text x="612" y="135" font-size="10">G0/1 .3.1</text>
+                <text x="540" y="40" font-size="10">VTY: access-class 20</text>
+              </g>
+            </svg>
+          </div>
+          <p class="small muted">Use ISR 2911 routers and any switches for the LANs. A copy of this lab for offline use: <a href="../labs/acl-mini-lab.md">labs/acl-mini-lab.md</a>.</p>
+          <div data-render="lab"></div>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <p class="muted small">Five modes: term → meaning, meaning → term, numbers, fill-the-blank and type-the-command (IOS abbreviations like <code>sh access-l</code> are accepted). Your results are saved per card.</p>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="explain-configure">Explain vs configure</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Cisco expects you to EXPLAIN</th><th>Cisco expects you to CONFIGURE / VERIFY</th></tr></thead>
+          <tbody>
+            <tr><td>Top-down processing, first match, implicit deny</td><td><code>access-list</code> numbered standard and extended lines</td></tr>
+            <tr><td>Standard vs extended, number ranges, placement</td><td><code>ip access-list standard|extended NAME</code>, sequence numbers, <code>no 20</code>, <code>resequence</code></td></tr>
+            <tr><td>Wildcard logic; <code>host</code> and <code>any</code></td><td>Correct wildcard for any subnet or range</td></tr>
+            <tr><td>In vs out from the router's point of view</td><td><code>ip access-group … in|out</code>, <code>access-class … in</code></td></tr>
+            <tr><td>Well-known ports and TCP vs UDP</td><td><code>show access-lists</code>, <code>show ip interface</code>, <code>clear access-list counters</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Why students get it wrong</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>An ACL with only deny lines blocks only those hosts</td><td>Forgetting the invisible last line</td><td>The implicit deny blocks everything else. Add <code>permit any</code>.</td></tr>
+            <tr><td>The most specific line wins</td><td>Mixing ACLs with routing (longest prefix)</td><td>First match wins. Put specific lines ABOVE broad ones.</td></tr>
+            <tr><td>Wildcard 255.255.255.0 for a /24</td><td>Typing the subnet mask</td><td>Use 0.0.0.255. A mask typed as a wildcard matches something completely different.</td></tr>
+            <tr><td>Standard ACL near the source</td><td>"Drop it early" sounds right</td><td>Standard only sees the source → near the source it blocks that host from every network. Place near the destination.</td></tr>
+            <tr><td><code>eq 443</code> after the source address</td><td>Not knowing the syntax order</td><td>The port follows the address it belongs to. Server port → after the destination.</td></tr>
+            <tr><td>HTTPS/SSH are UDP</td><td>Guessing</td><td>HTTP, HTTPS, SSH, Telnet, FTP, SMTP = TCP. DNS mostly UDP, DHCP/TFTP/NTP/SNMP/Syslog = UDP.</td></tr>
+            <tr><td><code>ip access-group</code> on VTY lines</td><td>Using the interface command everywhere</td><td>VTY lines use <code>access-class … in</code>.</td></tr>
+            <tr><td>Two inbound ACLs on one interface</td><td>Expecting both to be checked</td><td>Only one per direction per protocol; the second <code>ip access-group … in</code> replaces the first.</td></tr>
+            <tr><td><code>in</code>/<code>out</code> from the PC's view</td><td>Thinking of the user, not the router</td><td>Direction is always relative to the router interface.</td></tr>
+            <tr><td>The reply traffic is fine</td><td>Forgetting two-way communication</td><td>An ACL blocking LAN1 → LAN2 also kills LAN2 → LAN1 pings, because the replies are dropped.</td></tr>
+            <tr><td><code>no access-list 10</code> removes one line</td><td>Expecting line-level delete</td><td>It deletes the WHOLE numbered ACL. Use sequence numbers (<code>no 20</code>) inside ACL config mode.</td></tr>
+            <tr><td>Applying a non-existent ACL blocks everything</td><td>Assuming "deny by default"</td><td>An empty or missing ACL permits everything.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>Top-down, first match wins, invisible implicit deny at the end.</li>
+          <li>Standard (1–99, 1300–1999) = source only, near the destination. Extended (100–199, 2000–2699) = full detail, near the source.</li>
+          <li>Wildcard = 255.255.255.255 − mask. <code>host</code> = 0.0.0.0, <code>any</code> = 255.255.255.255.</li>
+          <li>Extended syntax: action, protocol, source [port], destination [port] [options].</li>
+          <li>One ACL per interface, per direction, per protocol. <code>ip access-group</code> for interfaces, <code>access-class</code> for VTY lines.</li>
+          <li>Verify with <code>show access-lists</code> counters and <code>show ip interface</code>.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain ACLs in 3 sentences</strong> — say it out loud (or write it) before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>An ACL is an ordered list of permit and deny lines that a router checks top-down when a packet enters or leaves an interface; the first matching line decides and anything that matches no line is dropped by the implicit deny. Standard ACLs check only the source address and belong near the destination, while extended ACLs check protocol, source, destination and ports and belong near the source. Addresses are matched with wildcard masks, where 0 bits must match and 1 bits are ignored, and the ACL is applied with <code>ip access-group</code> on an interface or <code>access-class</code> on the VTY lines.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <p class="muted small">Opens YouTube at the exact chapter.</p>
+        <div data-render="videos" data-objectives="5.6"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jeremy ends each video with his own quiz questions. They are not copied here; jump straight to them:</p>
+        <div data-render="video-quizzes" data-objectives="5.6"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <p class="muted small">Original exam-style questions. Every answer is saved for the analytics page.</p>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <p class="muted small">Exam-style exhibit questions. Read the output first, then answer.</p>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="print-columns">
+          <div class="table-wrap"><table class="compare-table">
+            <thead><tr><th colspan="2">ACLs in 30 seconds</th></tr></thead>
+            <tbody>
+              <tr><td>Processing</td><td>Top-down, first match wins, implicit deny</td></tr>
+              <tr><td>Standard</td><td>1–99, 1300–1999 · source only · near destination</td></tr>
+              <tr><td>Extended</td><td>100–199, 2000–2699 · proto/src/dst/ports · near source</td></tr>
+              <tr><td>Wildcard</td><td>0 = match, 1 = ignore · 255.255.255.255 − mask</td></tr>
+              <tr><td>Keywords</td><td><code>host</code> = 0.0.0.0 · <code>any</code> = 255.255.255.255</td></tr>
+              <tr><td>Extended order</td><td>action protocol src [port] dst [port] [established|log]</td></tr>
+              <tr><td>Operators</td><td>eq · neq · gt · lt · range</td></tr>
+              <tr><td>Apply</td><td><code>ip access-group X in|out</code> · VTY: <code>access-class X in</code></td></tr>
+              <tr><td>Limit</td><td>1 ACL per interface / direction / protocol</td></tr>
+              <tr><td>Named edit</td><td><code>15 …</code> insert · <code>no 20</code> delete · <code>resequence NAME 10 10</code></td></tr>
+              <tr><td>TCP ports</td><td>FTP 20/21 · SSH 22 · Telnet 23 · SMTP 25 · HTTP 80 · POP3 110 · HTTPS 443</td></tr>
+              <tr><td>UDP ports</td><td>DNS 53 · DHCP 67/68 · TFTP 69 · NTP 123 · SNMP 161/162 · Syslog 514</td></tr>
+              <tr><td>Verify</td><td><code>show access-lists</code> · <code>show ip interface</code> · <code>clear access-list counters</code></td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <p class="no-print"><button type="button" class="btn btn-sm" onclick="window.print()">🖨 Print this page</button></p>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../notes/ospf.html#term-ospf">3.4 OSPF</a></td><td>The <code>network</code> command uses the same wildcard maths</td></tr>
+            <tr><td><a href="../index.html#obj-1.5">1.5 TCP vs UDP</a></td><td>Which protocol each port belongs to</td></tr>
+            <tr><td><a href="../index.html#obj-4.1">4.1 NAT</a></td><td>ACLs select which inside addresses are translated</td></tr>
+            <tr><td><a href="../index.html#obj-4.8">4.8 SSH</a></td><td><code>access-class</code> + <code>transport input ssh</code> protect remote access</td></tr>
+            <tr><td><a href="../index.html#obj-5.7">5.7 Layer 2 security</a></td><td>Port security, DHCP snooping, DAI — switch-level filtering</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <p class="muted small">Your error log for questions you got wrong in Boson ExSim-Max, Cisco Press OCG practice tests, Cisco U or Jeremy's quizzes. Mistakes logged here are counted on the analytics page.</p>
+        <div data-render="practice-log" data-objectives="5.6"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+# PRIVATE: video transcripts are third-party content. Never commit them.
+transcripts/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Exported progress backups (personal data)
+ccna-progress-*.json
+
+# OS / editor noise
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+*.tmp
+
+# Local caches
+.cache/
+
+# PRIVATE: exam dump material and everything generated from it. Never commit.
+dump/
+website/
+mapping-review/
+mapping-review-*/
+normalized_questions*/
+txt_to_html.py
+practice_learning.py
+build_topic_index.py
+topic_loader.py
+topic_index.json
+data/topic_index.json
+QUESTION_LIBRARY.md
+study_progress.json
+learning_history.json
+tests/test_learning_upgrade.py
+tests/test_practice_site.py
+tests/test_topic_mapping.py
+tests/test_txt_to_html.py

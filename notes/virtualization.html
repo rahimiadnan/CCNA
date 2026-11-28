@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Virtualization &amp; client OS IP settings · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="virtualization">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D1"></span> <span class="obj-id">1.10</span> <span class="obj-id">1.12</span> Client OS IP parameters and virtualization fundamentals</p>
+          <h1>Virtualization (VMs, containers, VRFs) + client OS IP settings</h1>
+          <p class="meta">
+            <span>📗 Revision note (light)</span>
+            <span>⏱ ~35 min read</span>
+            <span>Jeremy: Day 38–39, 54 + lab</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-1.12">⬅ Objective 1.12 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>Client OS:</strong> verify IP, mask, gateway, DNS, MAC. Windows <code>ipconfig /all</code>; macOS <code>ifconfig</code> + <code>netstat -rn</code>; Linux <code>ip addr</code> + <code>ip route</code> + <code>/etc/resolv.conf</code>.</li>
+          <li><strong>169.254.x.x</strong> = APIPA = no DHCP reply. The gateway must be in the host's subnet.</li>
+          <li><strong>VMs</strong> run full OSes on a hypervisor: Type 1 bare metal (ESXi, Hyper-V, KVM), Type 2 hosted (VirtualBox).</li>
+          <li><strong>Containers</strong> share the host kernel — small and fast (Docker, orchestrated by Kubernetes).</li>
+          <li><strong>VRFs</strong> = several routing tables on one router; overlapping IPs allowed; verify with <code>show ip route vrf NAME</code>.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Two Domain 1 objectives; client OS output is a common troubleshooting exhibit.</td></tr>
+            <tr><td>Question types</td><td>Read <code>ipconfig /all</code> / <code>ip addr</code> output, find APIPA or a wrong gateway, Type 1 vs 2, VM vs container, VRF purpose.</td></tr>
+            <tr><td>Goal</td><td>Know which command shows which setting on each OS.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>Checking a computer's network settings, and running many virtual computers, apps or routers on one physical box.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>Most user problems start with wrong IP settings; virtualization saves hardware and makes services quick to deploy.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>OS commands show the settings; hypervisors share hardware between VMs; container engines share the OS kernel; VRFs give each customer its own routing table.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of a condo building in Mont Kiara.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>Term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>Building on its own land</td><td>Physical server</td><td>The real hardware.</td></tr>
+            <tr><td>Each condo unit with its own kitchen, bathrooms, meter</td><td>Virtual machine</td><td>Everything a home needs, inside one building.</td></tr>
+            <tr><td>Building management (JMB) dividing space and utilities</td><td>Hypervisor</td><td>Shares the building between units.</td></tr>
+            <tr><td>Co-living rooms sharing one kitchen</td><td>Containers</td><td>Lighter; share the common kernel (kitchen).</td></tr>
+            <tr><td>Separate mailboxes per company in a shared office tower</td><td>VRF</td><td>Two companies can both have "Unit 1"; mail never mixes.</td></tr>
+            <tr><td>Checking your MyKad, address and nearest exit</td><td>ipconfig /all</td><td>Your identity, location and way out (gateway).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3>1. Client OS IP parameters (1.10)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-ipconfig">Setting</th><th>Windows</th><th>macOS</th><th>Linux</th></tr></thead>
+          <tbody>
+            <tr><td>IP + mask</td><td><code>ipconfig</code></td><td><code>ifconfig en0</code> (mask in hex) / <code>networksetup -getinfo Wi-Fi</code></td><td><code>ip addr</code></td></tr>
+            <tr><td>Default gateway</td><td><code>ipconfig</code> / <code>route print</code></td><td><code>netstat -rn</code> (default)</td><td><code>ip route</code> (default via)</td></tr>
+            <tr><td>DNS servers</td><td><code>ipconfig /all</code></td><td><code>scutil --dns</code></td><td><code>cat /etc/resolv.conf</code> (or <code>resolvectl status</code>)</td></tr>
+            <tr><td>MAC address</td><td><code>ipconfig /all</code> / <code>getmac</code></td><td><code>ifconfig</code> (ether)</td><td><code>ip link</code> / <code>ip addr</code></td></tr>
+            <tr><td>DHCP renew</td><td><code>ipconfig /release</code> + <code>/renew</code></td><td>System Settings › Network › Renew DHCP lease</td><td><code>dhclient -r</code> / <code>dhclient</code> (distro-dependent)</td></tr>
+            <tr><td>ARP cache</td><td><code>arp -a</code></td><td><code>arp -a</code></td><td><code>ip neigh</code></td></tr>
+            <tr><td>DNS test</td><td colspan="3"><code>nslookup</code> (also <code>dig</code> on macOS/Linux)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Symptom in the output</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>169.254.x.x, no gateway</td><td>APIPA: DHCP failed (VLAN, cable, relay, server)</td></tr>
+            <tr><td>Gateway in a different subnet</td><td>Can reach local hosts only</td></tr>
+            <tr><td>No DNS server / wrong DNS</td><td>Ping by IP works, by name fails</td></tr>
+            <tr><td>Duplicate address warning</td><td>Another host has the same IP</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>2. Server virtualization (1.12)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-hypervisor">Hypervisor</th><th>Runs on</th><th>Examples</th><th>Use</th></tr></thead>
+          <tbody>
+            <tr><td>Type 1 (bare metal / native)</td><td>Directly on hardware</td><td>VMware ESXi, Microsoft Hyper-V, KVM, Xen</td><td>Data centres, production</td></tr>
+            <tr><td>Type 2 (hosted)</td><td>An application on Windows/macOS/Linux</td><td>VirtualBox, VMware Workstation/Fusion, Parallels</td><td>Labs, desktops</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>VM networking piece</th><th>Role</th></tr></thead>
+          <tbody>
+            <tr><td>vNIC</td><td>Virtual network card in each VM, with its own MAC</td></tr>
+            <tr><td>Virtual switch (vSwitch)</td><td>Connects vNICs, assigns VLANs (port groups), uplinks to physical NICs</td></tr>
+            <tr><td>Physical NIC + switch port</td><td>Usually an 802.1Q trunk carrying the VMs' VLANs</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>3. Containers</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-container">Item</th><th>Virtual machine</th><th>Container</th></tr></thead>
+          <tbody>
+            <tr><td>Contains</td><td>Full guest OS + apps</td><td>App + libraries only</td></tr>
+            <tr><td>Kernel</td><td>Own</td><td>Shared with host</td></tr>
+            <tr><td>Size</td><td>GBs</td><td>MBs</td></tr>
+            <tr><td>Start time</td><td>Minutes</td><td>Seconds or less</td></tr>
+            <tr><td>Isolation</td><td>Strong</td><td>Weaker (shared kernel)</td></tr>
+            <tr><td>Platform</td><td>Hypervisor</td><td>Container engine (Docker, containerd); orchestration: Kubernetes, Docker Swarm</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>4. VRFs</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-vrf">Item</th><th>Fact</th></tr></thead>
+          <tbody>
+            <tr><td>What</td><td>Virtual Routing and Forwarding: multiple independent routing tables on one router (Layer 3 virtualization)</td></tr>
+            <tr><td>Interfaces</td><td>Each Layer 3 interface/subinterface/SVI belongs to one VRF (or the global table)</td></tr>
+            <tr><td>Overlap</td><td>The same subnet may exist in different VRFs</td></tr>
+            <tr><td>Traffic between VRFs</td><td>Not by default (needs route leaking or a firewall)</td></tr>
+            <tr><td>VRF-lite</td><td>VRFs without MPLS (enterprise segmentation, small providers)</td></tr>
+            <tr><td>With MPLS</td><td>MPLS L3 VPNs use VRFs on PE routers to separate customers</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <p>R1 serves two customers who both use 10.0.0.0/24, using VRF-lite on subinterfaces.</p>
+        <div class="cli-block" data-title="R1">
+<pre>R1(config)# ip vrf CUSTOMER-A
+R1(config-vrf)# ip vrf CUSTOMER-B
+R1(config-vrf)# exit
+R1(config)# interface g0/0.10
+R1(config-subif)# encapsulation dot1Q 10
+R1(config-subif)# ip vrf forwarding CUSTOMER-A
+R1(config-subif)# ip address 10.0.0.1 255.255.255.0
+R1(config-subif)# interface g0/0.20
+R1(config-subif)# encapsulation dot1Q 20
+R1(config-subif)# ip vrf forwarding CUSTOMER-B
+R1(config-subif)# ip address 10.0.0.1 255.255.255.0
+R1(config-subif)# end
+R1# show ip route vrf CUSTOMER-A
+C        10.0.0.0/24 is directly connected, GigabitEthernet0/0.10
+L        10.0.0.1/32 is directly connected, GigabitEthernet0/0.10
+R1# ping vrf CUSTOMER-B 10.0.0.50</pre>
+        </div>
+        <div class="box-tip"><p>Configure <code>ip vrf forwarding</code> BEFORE the IP address: adding it later deletes the interface's IP. Newer IOS uses <code>vrf definition NAME</code> + <code>address-family ipv4</code> and <code>vrf forwarding NAME</code>.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Where</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) macOS <code>ifconfig</code> shows <code>netmask 0xfffffff0</code>. What is the prefix length?</p>
+          <div class="calc-field"><label for="c1">Prefix</label><input id="c1" type="text" data-answer="/28|28"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1 — hex pairs: ff.ff.ff.f0 = 255.255.255.240 → /28.</li>
+              <li>Method 2 — count 1-bits: each f = 4 ones, 0 = 0 ones → 7 f's × 4 = 28 → <strong>/28</strong> ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) A host has 256 GB RAM. Each VM needs 12 GB, and the hypervisor reserves 16 GB for itself. How many VMs fit (without memory overcommit)?</p>
+          <div class="calc-field"><label for="c2">VMs</label><input id="c2" type="text" data-answer="20"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: (256 − 16) ÷ 12 = 240 ÷ 12 = <strong>20</strong>.</li>
+              <li>Method 2: check: 20 × 12 = 240, + 16 = 256 GB exactly; a 21st VM would need 268 GB → <strong>20</strong> ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>Plain <code>ipconfig</code> shows DNS</td><td>Only <code>ipconfig /all</code>.</td></tr>
+            <tr><td><code>ipconfig</code> on Linux</td><td>Linux: <code>ip addr</code>; macOS: <code>ifconfig</code>.</td></tr>
+            <tr><td>VirtualBox is Type 1</td><td>Type 2 (hosted). ESXi/Hyper-V/KVM are Type 1.</td></tr>
+            <tr><td>Containers include an OS</td><td>They share the host kernel.</td></tr>
+            <tr><td>VRF = VLAN</td><td>VRF splits Layer 3 routing tables; VLAN splits Layer 2.</td></tr>
+            <tr><td>VRF routes in <code>show ip route</code></td><td>Use <code>show ip route vrf NAME</code>.</td></tr>
+            <tr><td>APIPA means the DHCP server gave a bad address</td><td>No DHCP reply at all — the host assigned it.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>Verify IP, mask, gateway, DNS, MAC with the right command per OS.</li>
+          <li>169.254 = APIPA = DHCP failed; gateway must be in the same subnet.</li>
+          <li>Type 1 bare metal, Type 2 hosted.</li>
+          <li>Containers share the kernel; Kubernetes orchestrates.</li>
+          <li>VRF = separate routing tables, overlapping IPs, <code>vrf NAME</code> in show/ping.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain how a VM's traffic reaches the physical network</strong> before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>Each VM has a virtual NIC with its own MAC address, connected to a virtual switch inside the hypervisor. The virtual switch places the VM's port in a VLAN (a port group) and forwards its frames out a physical NIC of the server, adding an 802.1Q tag. The physical switch port facing the server is therefore a trunk carrying all the VMs' VLANs, and from there the traffic is switched and routed like any other host's.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <div data-render="videos" data-objectives="1.10 1.12"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jump straight to Jeremy's own quiz chapters:</p>
+        <div data-render="video-quizzes" data-objectives="1.10 1.12"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th colspan="2">Virtualization + client OS in 30 seconds</th></tr></thead>
+          <tbody>
+            <tr><td>Windows</td><td><code>ipconfig</code> · <code>ipconfig /all</code> · <code>/release</code> <code>/renew</code> · <code>route print</code> · <code>arp -a</code> · <code>nslookup</code></td></tr>
+            <tr><td>macOS</td><td><code>ifconfig</code> (hex mask) · <code>networksetup -getinfo Wi-Fi</code> · <code>netstat -rn</code> · <code>scutil --dns</code></td></tr>
+            <tr><td>Linux</td><td><code>ip addr</code> · <code>ip route</code> · <code>/etc/resolv.conf</code> · <code>ip neigh</code></td></tr>
+            <tr><td>Red flags</td><td>169.254 APIPA · gateway outside subnet · no DNS</td></tr>
+            <tr><td>Hypervisors</td><td>Type 1: ESXi, Hyper-V, KVM · Type 2: VirtualBox, Workstation</td></tr>
+            <tr><td>Containers</td><td>Shared kernel · MBs · seconds · Docker · Kubernetes</td></tr>
+            <tr><td>VRF</td><td>Separate routing tables · overlapping IPs · VRF-lite = no MPLS · <code>show ip route vrf X</code> · <code>ping vrf X</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-4.3">4.3 DHCP</a></td><td>Where client settings come from; APIPA when it fails</td></tr>
+            <tr><td><a href="../index.html#obj-2.2">2.2 Trunks</a></td><td>Server uplinks carry VM VLANs</td></tr>
+            <tr><td><a href="../index.html#obj-1.2">1.2 Cloud</a></td><td>IaaS is built on virtualization</td></tr>
+            <tr><td><a href="../index.html#obj-6.3">6.3 Overlay</a></td><td>VXLAN overlays and segmentation</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <div data-render="practice-log" data-objectives="1.10 1.12"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

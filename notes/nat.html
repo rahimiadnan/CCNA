@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NAT / PAT · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="nat">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D4"></span> <span class="obj-id">4.1</span> Configure and verify inside source NAT using static and pools</p>
+          <h1>NAT / PAT (static, dynamic pool, overload)</h1>
+          <p class="meta">
+            <span>📗 Revision note (light)</span>
+            <span>⏱ ~35 min read</span>
+            <span>Jeremy: Day 44–45 + labs</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-4.1">⬅ Objective 4.1 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>NAT changes the source IP</strong> of inside hosts (private) to a public address as packets leave, and reverses it for the replies.</li>
+          <li><strong>Four terms:</strong> inside/outside = whose address; local/global = seen from inside or outside. Inside local → inside global is what we translate.</li>
+          <li><strong>Static</strong> = fixed 1:1 (servers). <strong>Dynamic</strong> = ACL + pool, 1:1 while in use. <strong>PAT</strong> = <code>overload</code>, many:1 using ports.</li>
+          <li><strong>Always mark interfaces</strong> <code>ip nat inside</code> and <code>ip nat outside</code>, or nothing is translated.</li>
+          <li><strong>Verify</strong> with <code>show ip nat translations</code> and <code>show ip nat statistics</code>.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Domain 4 (IP Services) is 10%; NAT is its only "configure and verify" item besides NTP and DHCP, so expect config and output questions.</td></tr>
+            <tr><td>Question types</td><td>Name the four address terms, choose the right <code>ip nat</code> command, read the translation table, find the missing inside/outside.</td></tr>
+            <tr><td>Goal</td><td>Configure all three types from memory and diagnose a broken NAT in two show commands.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>The router rewrites private source addresses into public ones on the way out and back again on the way in.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>There are not enough public IPv4 addresses. Private addresses (10/8, 172.16/12, 192.168/16) are not routed on the Internet.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>The router keeps a translation table: inside local ↔ inside global (and ports for PAT). Replies are matched against the table and sent to the right inside host.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of a company with one main hotline number and staff on internal extensions.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>NAT term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>Your internal extension (e.g. ext 2045)</td><td>Inside local</td><td>Works only inside the company.</td></tr>
+            <tr><td>The 03- number the customer sees on their phone</td><td>Inside global</td><td>How the outside world sees you.</td></tr>
+            <tr><td>The CEO's own direct line, always the same</td><td>Static NAT</td><td>Fixed 1:1, and outsiders can call it directly.</td></tr>
+            <tr><td>A few shared outside lines, first come first served</td><td>Dynamic NAT pool</td><td>When all lines are busy, the next caller waits (dropped).</td></tr>
+            <tr><td>One hotline number + "press 1, 2, 3" to reach a person</td><td>PAT (overload)</td><td>Many people share one number; the extra digits (ports) tell them apart.</td></tr>
+            <tr><td>Receptionist's call log</td><td>Translation table</td><td>She knows which outside call belongs to which extension.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3>1. The four address terms</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Whose address</th><th>Seen from</th><th>Example (PC1 → web server)</th></tr></thead>
+          <tbody>
+            <tr id="term-inside-local"><td><strong>Inside local</strong></td><td>Inside host</td><td>Inside</td><td>192.168.1.10</td></tr>
+            <tr id="term-inside-global"><td><strong>Inside global</strong></td><td>Inside host</td><td>Outside</td><td>203.0.113.5</td></tr>
+            <tr><td>Outside local</td><td>Outside host</td><td>Inside</td><td>198.51.100.80</td></tr>
+            <tr><td>Outside global</td><td>Outside host</td><td>Outside</td><td>198.51.100.80</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>With inside source NAT (the only kind on the exam) the outside local and outside global are the same address.</p></div>
+
+        <h3>2. The three types</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Type</th><th>Mapping</th><th>Selects hosts with</th><th>Entry created</th><th>Typical use</th></tr></thead>
+          <tbody>
+            <tr id="term-nat"><td><strong>Static NAT</strong></td><td>1 inside local : 1 inside global, fixed</td><td>The command itself</td><td>At configuration (permanent)</td><td>Servers reachable from the Internet</td></tr>
+            <tr><td><strong>Dynamic NAT</strong></td><td>1 : 1 from a pool, while in use</td><td>ACL</td><td>When an inside host sends traffic</td><td>Rare today; exam favourite for "pool exhausted"</td></tr>
+            <tr id="term-pat"><td><strong>PAT / overload</strong></td><td>Many : 1 (ports)</td><td>ACL</td><td>Per session (protocol + port)</td><td>Every home and branch router</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>3. What happens to one packet (PAT)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Step</th><th>Source</th><th>Destination</th><th>Router action</th></tr></thead>
+          <tbody>
+            <tr><td>1. PC1 → R1 (inside)</td><td>192.168.1.10:51000</td><td>198.51.100.80:443</td><td>Arrives on an <code>ip nat inside</code> interface, matches ACL 1</td></tr>
+            <tr><td>2. R1 → Internet (outside)</td><td>203.0.113.2:51000</td><td>198.51.100.80:443</td><td>Source rewritten, entry added to the table</td></tr>
+            <tr><td>3. Reply → R1</td><td>198.51.100.80:443</td><td>203.0.113.2:51000</td><td>Looks up the table by global address + port</td></tr>
+            <tr><td>4. R1 → PC1</td><td>198.51.100.80:443</td><td>192.168.1.10:51000</td><td>Destination rewritten back to the inside local</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <p>Topology: LAN 192.168.1.0/24 on R1 G0/0 (inside). R1 G0/1 = 203.0.113.2/29 to the ISP (outside). The ISP routes 203.0.113.0/29 to R1.</p>
+        <div class="cli-block" data-title="R1">
+<pre>! Interface roles (needed for every type)
+R1(config)# interface g0/0
+R1(config-if)# ip nat inside
+R1(config-if)# interface g0/1
+R1(config-if)# ip nat outside
+R1(config-if)# exit
+! Static NAT for the web server
+R1(config)# ip nat inside source static 192.168.1.80 203.0.113.6
+! Which inside hosts may be translated
+R1(config)# access-list 1 permit 192.168.1.0 0.0.0.255
+! Option A: dynamic NAT with a pool (1:1)
+R1(config)# ip nat pool PUB 203.0.113.3 203.0.113.5 netmask 255.255.255.248
+R1(config)# ip nat inside source list 1 pool PUB
+! Option B (instead of A): PAT on the interface address
+R1(config)# no ip nat inside source list 1 pool PUB
+R1(config)# ip nat inside source list 1 interface g0/1 overload</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h3>Annotated show output</h3>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show ip nat translations
+Pro Inside global        Inside local        Outside local       Outside global
+tcp 203.0.113.2:51000   192.168.1.10:51000  198.51.100.80:443   198.51.100.80:443
+tcp 203.0.113.2:1024    192.168.1.11:51000  198.51.100.80:443   198.51.100.80:443
+--- 203.0.113.6         192.168.1.80        ---                 ---</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>What to notice</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>Two tcp lines share 203.0.113.2</td><td>PAT: both PCs use the G0/1 address.</td></tr>
+            <tr><td>.11 used port 51000 but appears as 1024</td><td>51000 was already taken on the global address, so PAT picked another port.</td></tr>
+            <tr><td><code>---</code> line without ports</td><td>The static entry: always present, even with no traffic.</td></tr>
+            <tr><td>Outside local = outside global</td><td>Inside source NAT never changes the server's address.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) Pool <code>ip nat pool PUB 203.0.113.33 203.0.113.46 netmask 255.255.255.240</code>, dynamic NAT WITHOUT overload. How many inside hosts can be translated at the same time?</p>
+          <div class="calc-field"><label for="c1">Hosts</label><input id="c1" type="text" data-answer="14"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1 — count the range: 46 − 33 + 1 = <strong>14</strong> addresses, one host each.</li>
+              <li>Method 2 — subnet: /28 block 16 → 203.0.113.32/28, usable .33–.46 = 2<sup>4</sup> − 2 = <strong>14</strong> ✓ (the pool is exactly the usable range).</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) The NAT ACL must match inside network 172.16.32.0/20. What wildcard mask goes in <code>access-list 1 permit 172.16.32.0 …</code>?</p>
+          <div class="calc-field"><label for="c2">Wildcard</label><input id="c2" type="text" data-answer="0.0.15.255"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1 — invert the mask: /20 = 255.255.240.0 → 255.255.255.255 − 255.255.240.0 = <strong>0.0.15.255</strong>.</li>
+              <li>Method 2 — block size: /20 has block 16 in the third octet → wildcard octet = 16 − 1 = 15, later octets 255 → <strong>0.0.15.255</strong> ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">3) PAT with ONE public address. Ports 0–1023 are left unused, so PAT uses ports 1024–65535 only. How many simultaneous TCP sessions to the same server port is that, at most?</p>
+          <div class="calc-field"><label for="c3">Sessions</label><input id="c3" type="text" data-answer="64512|64,512"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1 — range: 65535 − 1024 + 1 = <strong>64,512</strong>.</li>
+              <li>Method 2 — subtract: 2<sup>16</sup> = 65,536 ports − 1,024 reserved = <strong>64,512</strong> ✓. (Real routers support fewer; this is the theoretical limit.)</li>
+            </ol>
+          </details>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>Static command with the addresses reversed</td><td><code>static &lt;inside local&gt; &lt;inside global&gt;</code> — private first.</td></tr>
+            <tr><td>Forgetting <code>ip nat inside</code> / <code>outside</code></td><td>Config looks complete but nothing translates; <code>show ip nat statistics</code> shows the empty list.</td></tr>
+            <tr><td>Dynamic NAT for 50 PCs with a 5-address pool</td><td>Only 5 at a time unless you add <code>overload</code>.</td></tr>
+            <tr><td>Using a wildcard in <code>ip nat pool … netmask</code></td><td>The pool takes a subnet mask (or <code>prefix-length</code>); the ACL takes the wildcard.</td></tr>
+            <tr><td>Empty translation table = broken</td><td>Dynamic entries appear only after inside traffic. Ping first, then look.</td></tr>
+            <tr><td>"NAT is security"</td><td>It hides addresses but does not filter; use ACLs/firewalls.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>Inside local (private, real) → inside global (public, seen outside).</li>
+          <li>Static = permanent 1:1 for servers; dynamic = ACL + pool, 1:1; PAT = <code>overload</code>, many:1 by port.</li>
+          <li>Mark <code>ip nat inside</code> and <code>ip nat outside</code> every time.</li>
+          <li>Pool takes a mask; ACL takes a wildcard.</li>
+          <li>Troubleshoot with <code>show ip nat statistics</code> then <code>show ip nat translations</code>.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain how PAT lets 50 PCs share one public address</strong> before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>When a PC's packet arrives on the inside interface and matches the NAT ACL, the router replaces its private source address with the public outside-interface address and records the inside address, the source port and the new port in its translation table. If that port is already in use on the public address, the router picks another free port so every session stays unique. When the reply comes back to the public address and port, the router looks up the table and rewrites the destination back to the right PC and port.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <div data-render="videos" data-objectives="4.1"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jump straight to Jeremy's own quiz chapters:</p>
+        <div data-render="video-quizzes" data-objectives="4.1"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th colspan="2">NAT in 30 seconds</th></tr></thead>
+          <tbody>
+            <tr><td>Terms</td><td>Inside local (private) → inside global (public) · outside local = outside global</td></tr>
+            <tr><td>Interfaces</td><td><code>ip nat inside</code> (LAN) · <code>ip nat outside</code> (WAN)</td></tr>
+            <tr><td>Static</td><td><code>ip nat inside source static 192.168.1.80 203.0.113.6</code></td></tr>
+            <tr><td>Dynamic</td><td><code>access-list 1 permit …</code> · <code>ip nat pool P first last netmask M</code> · <code>ip nat inside source list 1 pool P</code></td></tr>
+            <tr><td>PAT</td><td><code>ip nat inside source list 1 interface g0/1 overload</code> (or <code>pool P overload</code>)</td></tr>
+            <tr><td>Verify</td><td><code>show ip nat translations</code> · <code>show ip nat statistics</code> · <code>clear ip nat translation *</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-1.7">1.7 Private IPv4</a></td><td>The addresses NAT translates</td></tr>
+            <tr><td><a href="../index.html#obj-5.6">5.6 ACLs</a></td><td>The NAT ACL and its wildcard mask</td></tr>
+            <tr><td><a href="../index.html#obj-3.3">3.3 Static routing</a></td><td>The default route to the ISP that NAT traffic follows</td></tr>
+            <tr><td><a href="../index.html#obj-1.9">1.9 IPv6</a></td><td>Why IPv6 normally needs no NAT</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <div data-render="practice-log" data-objectives="4.1"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

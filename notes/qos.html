@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QoS · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="qos">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D4"></span> <span class="obj-id">4.7</span> Explain the forwarding per-hop behavior (PHB) for QoS</p>
+          <h1>QoS: classification, marking, queuing, congestion avoidance, policing &amp; shaping</h1>
+          <p class="meta">
+            <span>📗 Revision note (light)</span>
+            <span>⏱ ~40 min read</span>
+            <span>Jeremy: Day 46–47 + lab</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-4.7">⬅ Objective 4.7 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>QoS</strong> manages bandwidth, delay, jitter and loss when links are congested. Voice needs ≤ 150 ms, ≤ 30 ms jitter, ≤ 1% loss.</li>
+          <li><strong>Classify</strong> (ACL, NBAR, marking) then <strong>mark</strong>: CoS (3 bits, 802.1Q) or DSCP (6 bits, IP header). EF 46 = voice, AF41 34 = video, DF 0 = best effort.</li>
+          <li><strong>Trust boundary</strong> at the edge (phone/access port).</li>
+          <li><strong>Queue:</strong> FIFO → CBWFQ (bandwidth per class) → LLQ (plus a priority queue for voice).</li>
+          <li><strong>Avoid congestion:</strong> WRED drops low-priority packets early, preventing TCP global synchronization.</li>
+          <li><strong>Police</strong> (drop/re-mark, inbound) vs <strong>shape</strong> (buffer, outbound).</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>One "explain" objective in Domain 4, but full of numbers (DSCP values) and pairs to compare.</td></tr>
+            <tr><td>Question types</td><td>DSCP for voice/video, AF drop precedence, LLQ vs CBWFQ, WRED purpose, policing vs shaping, trust boundary.</td></tr>
+            <tr><td>Goal</td><td>Know every term's job and compute any AF value in seconds.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>Rules that decide which packets go first, which wait and which are dropped when a link is busy.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>A voice call can't wait behind a big file download; without QoS everything is first come, first served.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>Identify and label traffic at the edge, then every hop puts labelled packets in the right queue and drops low-priority ones first.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of the PLUS highway and the toll plaza at Sungai Besi during balik kampung.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>QoS term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>Checking which vehicles are ambulances, buses, cars</td><td>Classification</td><td>Identify the traffic type.</td></tr>
+            <tr><td>Sticker on the windscreen</td><td>Marking (DSCP)</td><td>Later toll plazas just read the sticker.</td></tr>
+            <tr><td>Only stickers issued at the entrance plaza are accepted</td><td>Trust boundary</td><td>Don't trust stickers people print themselves.</td></tr>
+            <tr><td>Ambulance lane always goes first</td><td>LLQ priority queue</td><td>Strict priority for voice.</td></tr>
+            <tr><td>Fixed number of lanes reserved for buses, lorries, cars</td><td>CBWFQ</td><td>Each class gets guaranteed capacity.</td></tr>
+            <tr><td>JPJ fining cars over the speed limit</td><td>Policing</td><td>Excess is punished (dropped) immediately.</td></tr>
+            <tr><td>Traffic lights at the on-ramp metering cars in</td><td>Shaping</td><td>Excess waits and enters later, smoothly.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3>1. What QoS manages</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-qos">Characteristic</th><th>Meaning</th><th>Voice target</th></tr></thead>
+          <tbody>
+            <tr><td>Bandwidth</td><td>Capacity of the link</td><td>~30–90 kbps per call depending on codec</td></tr>
+            <tr><td>Delay (latency)</td><td>One-way time from sender to receiver</td><td>≤ 150 ms</td></tr>
+            <tr><td>Jitter</td><td>Variation in delay</td><td>≤ 30 ms</td></tr>
+            <tr><td>Loss</td><td>Packets dropped</td><td>≤ 1%</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>2. Classification and marking</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Field</th><th>Where</th><th>Bits / values</th><th>Survives routing?</th></tr></thead>
+          <tbody>
+            <tr><td>CoS / PCP</td><td>802.1Q tag</td><td>3 bits, 0–7</td><td>No (Layer 2 only)</td></tr>
+            <tr><td>IP Precedence</td><td>IP ToS byte (old)</td><td>3 bits, 0–7</td><td>Yes</td></tr>
+            <tr id="term-dscp"><td>DSCP</td><td>IP DS field (ToS byte)</td><td>6 bits, 0–63</td><td>Yes</td></tr>
+            <tr><td>ECN</td><td>Last 2 bits of the same byte</td><td>2 bits</td><td>Yes (congestion signal)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>PHB</th><th>DSCP</th><th>Typical traffic</th></tr></thead>
+          <tbody>
+            <tr><td>EF</td><td>46</td><td>Voice payload</td></tr>
+            <tr><td>AF41 / AF42 / AF43</td><td>34 / 36 / 38</td><td>Interactive video</td></tr>
+            <tr><td>AF31 / AF32 / AF33</td><td>26 / 28 / 30</td><td>Streaming / mission-critical data</td></tr>
+            <tr><td>AF21 / AF22 / AF23</td><td>18 / 20 / 22</td><td>Transactional data</td></tr>
+            <tr><td>AF11 / AF12 / AF13</td><td>10 / 12 / 14</td><td>Bulk data</td></tr>
+            <tr><td>CS6 / CS5 / CS3</td><td>48 / 40 / 24</td><td>Network control / voice signalling (CS3)</td></tr>
+            <tr><td>DF (CS0)</td><td>0</td><td>Best effort (default)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip" id="term-trust-boundary"><p><strong>Trust boundary:</strong> the IP phone marks voice EF / CoS 5 and the access switch trusts it (extended trust to the phone). Traffic from the PC behind the phone is re-marked to DF. Never trust markings from untrusted end hosts.</p></div>
+
+        <h3>3. Queuing and congestion avoidance</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Method</th><th>How it works</th><th>Good for</th></tr></thead>
+          <tbody>
+            <tr><td>FIFO</td><td>One queue, first in first out (default)</td><td>Uncongested links</td></tr>
+            <tr><td>CBWFQ</td><td>One queue per class, weighted round robin, guaranteed minimum bandwidth</td><td>Data classes</td></tr>
+            <tr id="term-llq"><td>LLQ</td><td>CBWFQ + one strict priority queue, policed to its rate so others are not starved</td><td>Voice (and interactive video)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Drop method</th><th>Behaviour</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td>Tail drop</td><td>Queue full → drop every new packet</td><td>TCP global synchronization: all flows slow down and speed up together, link under-used</td></tr>
+            <tr><td>RED</td><td>As the queue fills, drop a growing percentage of packets at random</td><td>Flows back off at different times</td></tr>
+            <tr><td>WRED</td><td>RED with thresholds per marking (higher drop precedence dropped earlier)</td><td>Protects important traffic</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>4. Policing vs shaping</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Item</th><th id="term-policing">Policing</th><th id="term-shaping">Shaping</th></tr></thead>
+          <tbody>
+            <tr><td>Excess traffic</td><td>Dropped or re-marked</td><td>Buffered and sent later</td></tr>
+            <tr><td>Delay added</td><td>None</td><td>Yes (queueing)</td></tr>
+            <tr><td>Direction</td><td>Inbound or outbound (typically provider inbound)</td><td>Outbound only</td></tr>
+            <tr><td>TCP effect</td><td>Drops → retransmissions, sawtooth</td><td>Smooth</td></tr>
+            <tr><td>Typical use</td><td>ISP enforces the CIR; LLQ priority queue limit</td><td>Customer fits traffic to the CIR (e.g. 50 Mbps on a 1 Gbps port)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Token bucket term</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>CIR</td><td>Committed Information Rate — the contracted average rate (bps)</td></tr>
+            <tr><td>Bc</td><td>Committed burst — bits allowed per interval</td></tr>
+            <tr><td>Tc</td><td>Interval = Bc ÷ CIR</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="cli">Cisco CLI (MQC)</h2>
+        <p>CCNA asks you to explain QoS, not configure it, but recognising MQC output helps. Topology: R1 G0/1 is a 10 Mbps WAN link; voice is marked EF, video AF41.</p>
+        <div class="cli-block" data-title="R1">
+<pre>R1(config)# class-map match-any VOICE
+R1(config-cmap)# match dscp ef
+R1(config-cmap)# class-map match-any VIDEO
+R1(config-cmap)# match dscp af41
+R1(config-cmap)# exit
+R1(config)# policy-map WAN-EDGE
+R1(config-pmap)# class VOICE
+R1(config-pmap-c)# priority 512
+R1(config-pmap-c)# class VIDEO
+R1(config-pmap-c)# bandwidth 2000
+R1(config-pmap-c)# class class-default
+R1(config-pmap-c)# fair-queue
+R1(config-pmap-c)# random-detect dscp-based
+R1(config-pmap-c)# exit
+R1(config-pmap)# exit
+R1(config)# interface g0/1
+R1(config-if)# service-policy output WAN-EDGE</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) What is the decimal DSCP value of AF31?</p>
+          <div class="calc-field"><label for="c1">DSCP</label><input id="c1" type="text" data-answer="26"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1 — formula: 8 × class + 2 × drop = 8 × 3 + 2 × 1 = <strong>26</strong>.</li>
+              <li>Method 2 — binary: AF = class bits (3) + drop bits (2) + 0 → 011 01 0 = 011010 = 16 + 8 + 2 = <strong>26</strong> ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) A shaper has CIR = 10 Mbps and Bc = 100,000 bits. What is the interval Tc in milliseconds?</p>
+          <div class="calc-field"><label for="c2">Tc (ms)</label><input id="c2" type="text" data-answer="10|10ms|10 ms"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: Tc = Bc ÷ CIR = 100,000 ÷ 10,000,000 = 0.01 s = <strong>10 ms</strong>.</li>
+              <li>Method 2: intervals per second = CIR ÷ Bc = 10,000,000 ÷ 100,000 = 100 → 1,000 ms ÷ 100 = <strong>10 ms</strong> ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>AF13 is better than AF11</td><td>Higher second digit = dropped first.</td></tr>
+            <tr><td>AF11 is better than AF41</td><td>Higher first digit = better class.</td></tr>
+            <tr><td>CoS survives routing</td><td>Only DSCP survives; CoS is in the Layer 2 tag.</td></tr>
+            <tr><td>Shaping drops excess</td><td>Shaping buffers; policing drops.</td></tr>
+            <tr><td>Shaping inbound</td><td>Shaping is outbound only.</td></tr>
+            <tr><td>LLQ voice can use the whole link</td><td>The priority queue is policed to its configured rate.</td></tr>
+            <tr><td>QoS creates bandwidth</td><td>It only decides who waits or is dropped during congestion.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>Bandwidth, delay, jitter, loss; voice 150 / 30 / 1%.</li>
+          <li>Classify, mark at the edge, trust boundary at the phone/access port.</li>
+          <li>EF 46 voice, AF41 34 video, DF 0; AF = 8x + 2y.</li>
+          <li>FIFO → CBWFQ → LLQ (policed priority queue).</li>
+          <li>WRED prevents TCP global synchronization.</li>
+          <li>Police = drop/re-mark; shape = buffer, outbound.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain how a voice packet gets priority from the phone to the WAN</strong> before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>The IP phone marks its voice packets DSCP EF (and CoS 5 on the voice VLAN), and the access switch trusts that marking because the phone is inside the trust boundary, while the PC behind the phone is re-marked to best effort. Every hop then classifies by DSCP instead of inspecting the packet again. On the congested WAN router the voice class is placed in the LLQ strict-priority queue, so it is sent before video and data, but the queue is policed to its configured rate so it cannot starve the other classes, while WRED drops low-priority data early to avoid TCP global synchronization.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <div data-render="videos" data-objectives="4.7"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jump straight to Jeremy's own quiz chapters:</p>
+        <div data-render="video-quizzes" data-objectives="4.7"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th colspan="2">QoS in 30 seconds</th></tr></thead>
+          <tbody>
+            <tr><td>Characteristics</td><td>Bandwidth · delay ≤150 ms · jitter ≤30 ms · loss ≤1% (voice)</td></tr>
+            <tr><td>Marking</td><td>CoS 3 bits (L2) · DSCP 6 bits (L3) · EF 46 · AF41 34 · AF31 26 · AF21 18 · AF11 10 · CS6 48 · DF 0</td></tr>
+            <tr><td>AF</td><td>DSCP = 8 × class + 2 × drop · higher class better · higher drop dropped first</td></tr>
+            <tr><td>Trust</td><td>Boundary at phone/access port; re-mark untrusted PCs</td></tr>
+            <tr><td>Queuing</td><td>FIFO · CBWFQ (bandwidth) · LLQ (priority, policed)</td></tr>
+            <tr><td>Congestion</td><td>Tail drop → global sync · RED · WRED by marking</td></tr>
+            <tr><td>Rate</td><td>Police: drop/re-mark, no delay · Shape: buffer, outbound, adds delay · Tc = Bc ÷ CIR</td></tr>
+            <tr><td>MQC</td><td>class-map → policy-map → service-policy</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-2.1">2.1 Voice VLAN</a></td><td>Phones on their own VLAN, marked CoS 5 / EF</td></tr>
+            <tr><td><a href="../index.html#obj-2.2">2.2 802.1Q</a></td><td>PCP field carries CoS</td></tr>
+            <tr><td><a href="../index.html#obj-2.9">2.9 WLC QoS profiles</a></td><td>Platinum/Gold/Silver/Bronze map to markings</td></tr>
+            <tr><td><a href="../index.html#obj-5.6">5.6 ACLs</a></td><td>Classify traffic in class-maps</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <div data-render="practice-log" data-objectives="4.7"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

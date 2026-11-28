@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Network components &amp; architectures · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="architectures">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D1"></span> <span class="obj-id">1.1</span> <span class="obj-id">1.2</span> Network components and topology architectures</p>
+          <h1>Network components &amp; topology architectures</h1>
+          <p class="meta">
+            <span>📗 Revision note (light)</span>
+            <span>⏱ ~40 min read</span>
+            <span>Jeremy: Day 1, 46, 52–54</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-1.1">⬅ Objective 1.1 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>Components:</strong> routers (between networks), L2/L3 switches, NGFW and IPS (security), APs + WLC, endpoints and servers, PoE to power phones/APs/cameras.</li>
+          <li><strong>PoE:</strong> 802.3af 15.4 W, 802.3at 30 W, 802.3bt 60–90 W — watch the switch power budget.</li>
+          <li><strong>Campus:</strong> two-tier (collapsed core) or three-tier (access, distribution, core).</li>
+          <li><strong>Data centre:</strong> spine-leaf — every leaf to every spine, built for east-west traffic.</li>
+          <li><strong>WAN:</strong> leased line, MPLS, Internet (DSL, cable, fiber, 4G/5G) with VPN. <strong>SOHO</strong> = all-in-one router.</li>
+          <li><strong>Cloud:</strong> IaaS / PaaS / SaaS; public, private, community, hybrid; 5 NIST characteristics.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Domain 1 is 20%; 1.1 and 1.2 are the foundation vocabulary used in every other question.</td></tr>
+            <tr><td>Question types</td><td>Pick the device for a job, IPS vs IDS, PoE standard, layer responsibilities, spine-leaf rules, cloud model.</td></tr>
+            <tr><td>Goal</td><td>Name any device's role and any topology's strengths in one sentence.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>The building blocks of a network and the standard ways of arranging them.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>Proven designs scale, are easy to troubleshoot and avoid single points of failure.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>Hosts connect to access switches, which aggregate upwards to distribution/core (or leaves to spines), then out through routers and firewalls to the WAN and cloud.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of Malaysia's road and transport system.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>Network term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>Taman roads to your house</td><td>Access layer</td><td>Where every house (host) connects.</td></tr>
+            <tr><td>Federal roads joining many tamans</td><td>Distribution layer</td><td>Aggregates local roads, applies rules (traffic lights = policy).</td></tr>
+            <tr><td>PLUS highway</td><td>Core layer</td><td>Fast, no traffic lights, just move.</td></tr>
+            <tr><td>LRT: every station on line A has a link to every interchange</td><td>Spine-leaf</td><td>Any trip is station → interchange → station.</td></tr>
+            <tr><td>Immigration counter at KLIA checking passports and bags</td><td>NGFW / IPS</td><td>Inspects who and what passes, blocks threats.</td></tr>
+            <tr><td>CCTV recording the hall, no gate</td><td>IDS</td><td>Sees and alerts, can't stop anyone.</td></tr>
+            <tr><td>Renting a house (bring your own furniture) vs furnished condo vs hotel</td><td>IaaS / PaaS / SaaS</td><td>You manage less each step.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3>1. Network components (1.1)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Component</th><th>Layer</th><th>Role</th></tr></thead>
+          <tbody>
+            <tr><td>Router</td><td>3</td><td>Routes between networks, separates broadcast domains, WAN/Internet edge, NAT, VPN</td></tr>
+            <tr><td>Layer 2 switch</td><td>2</td><td>Forwards frames by MAC inside VLANs; each port = own collision domain</td></tr>
+            <tr><td>Layer 3 (multilayer) switch</td><td>2 + 3</td><td>Switching + inter-VLAN routing (SVIs, routed ports) at hardware speed</td></tr>
+            <tr id="term-ngfw"><td>Next-generation firewall</td><td>3–7</td><td>Stateful filtering + application visibility/control, IPS, URL filtering, malware protection</td></tr>
+            <tr id="term-ips"><td>IPS (vs IDS)</td><td>3–7</td><td>Inline: detects and blocks attacks. IDS: copy only, alerts</td></tr>
+            <tr><td>Access point</td><td>1–2</td><td>Bridges wireless clients to the wired LAN</td></tr>
+            <tr><td>Controller</td><td>—</td><td>Central management: WLC for APs, Catalyst Center / SD-WAN Manager for SDN</td></tr>
+            <tr><td>Endpoint</td><td>—</td><td>PCs, phones, printers, IoT, cameras — source/destination of data</td></tr>
+            <tr><td>Server</td><td>—</td><td>Provides services: web, email, DNS, DHCP, file</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-poe">PoE standard</th><th>Name</th><th>Max at switch port (PSE)</th><th>Typical device</th></tr></thead>
+          <tbody>
+            <tr><td>Cisco Inline Power (ILP)</td><td>Pre-standard</td><td>~7 W</td><td>Old Cisco IP phones</td></tr>
+            <tr><td>802.3af</td><td>PoE (Type 1)</td><td>15.4 W</td><td>IP phones</td></tr>
+            <tr><td>802.3at</td><td>PoE+ (Type 2)</td><td>30 W</td><td>Wi-Fi 5/6 APs, PTZ cameras</td></tr>
+            <tr><td>802.3bt</td><td>PoE++ (Type 3 / 4)</td><td>60 W / 90–100 W</td><td>High-power APs, displays, small switches (Cisco UPOE / UPOE+ are similar Cisco versions)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>The switch is the <strong>PSE</strong> (power sourcing equipment), the phone/AP is the <strong>PD</strong> (powered device). The switch detects a PoE device before sending power, so non-PoE PCs are safe. <strong>Power policing</strong> can shut down or log a port whose device draws more than allowed.</p></div>
+
+        <h3>2. Campus and data-centre topologies (1.2)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Layer (three-tier)</th><th>Job</th><th>Typical features</th></tr></thead>
+          <tbody>
+            <tr><td>Access</td><td>Connect end hosts</td><td>PoE, port security, DHCP snooping, DAI, QoS marking, voice VLAN</td></tr>
+            <tr><td>Distribution</td><td>Aggregate access switches, border between L2 and L3</td><td>Inter-VLAN routing, ACL policy, FHRP gateways, route summarisation</td></tr>
+            <tr><td>Core</td><td>Connect distribution blocks fast</td><td>High speed, redundancy, minimal policy</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Design</th><th>Where</th><th>Shape</th><th>Use</th></tr></thead>
+          <tbody>
+            <tr><td>Two-tier (collapsed core)</td><td>Small/medium campus</td><td>Access + combined distribution/core</td><td>Fewer devices, lower cost</td></tr>
+            <tr><td>Three-tier</td><td>Large campus</td><td>Access → distribution → core</td><td>Many buildings/distribution blocks</td></tr>
+            <tr id="term-spine-leaf"><td>Spine-leaf</td><td>Data centre</td><td>Every leaf to every spine; no leaf-leaf or spine-spine links</td><td>East-west traffic, predictable latency, easy scale-out</td></tr>
+            <tr><td>Star / full mesh / partial mesh</td><td>Any</td><td>One hub · everyone to everyone · some redundant links</td><td>Physical topology vocabulary</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>3. WAN and SOHO</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>WAN type</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td>Leased line</td><td>Dedicated point-to-point circuit (serial: HDLC/PPP; now usually Ethernet). Reliable, expensive</td></tr>
+            <tr id="term-mpls"><td>MPLS</td><td>Provider network forwards by labels; CE (customer edge) ↔ PE (provider edge) ↔ P (provider core). Layer 3 or Layer 2 VPN services</td></tr>
+            <tr><td>Internet: DSL</td><td>Over phone lines; DSL modem; asymmetric speed</td></tr>
+            <tr><td>Internet: cable</td><td>Over TV coax; cable modem</td></tr>
+            <tr><td>Internet: fiber (FTTH)</td><td>Fibre to the home/building (e.g. Unifi in Malaysia)</td></tr>
+            <tr><td>Internet: 4G/5G</td><td>Cellular; good backup link</td></tr>
+            <tr><td>Internet VPN</td><td>IPsec site-to-site / remote access over the public Internet</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Internet connection redundancy</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>Single-homed</td><td>1 link to 1 ISP</td></tr>
+            <tr><td>Dual-homed</td><td>2 links to 1 ISP</td></tr>
+            <tr><td>Multihomed</td><td>1 link each to 2 ISPs</td></tr>
+            <tr><td>Dual multihomed</td><td>2 links each to 2 ISPs</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip" id="term-soho"><p><strong>SOHO:</strong> one home/office router acts as router, switch, wireless AP, firewall, DHCP server and NAT (PAT) device, connected to the ISP through a modem/ONT.</p></div>
+
+        <h3>4. On-premises and cloud</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-cloud">Service model</th><th>Provider manages</th><th>You manage</th><th>Example</th></tr></thead>
+          <tbody>
+            <tr><td>On-premises</td><td>Nothing</td><td>Everything (building, power, hardware, OS, apps)</td><td>Own data centre</td></tr>
+            <tr><td>IaaS</td><td>Hardware, virtualisation, network</td><td>OS, runtime, apps, data</td><td>Cloud VMs (AWS EC2, Azure VMs)</td></tr>
+            <tr><td>PaaS</td><td>+ OS and runtime</td><td>Apps and data</td><td>App hosting platforms</td></tr>
+            <tr><td>SaaS</td><td>Everything</td><td>Users and settings</td><td>Microsoft 365, Webex, Gmail</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>NIST characteristic</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>On-demand self-service</td><td>Customer provisions resources without calling the provider</td></tr>
+            <tr><td>Broad network access</td><td>Available over standard networks from many device types</td></tr>
+            <tr><td>Resource pooling</td><td>Shared hardware serves many customers (multi-tenant)</td></tr>
+            <tr><td>Rapid elasticity</td><td>Scale up and down quickly, even automatically</td></tr>
+            <tr><td>Measured service</td><td>Usage is metered; pay for what you use</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Deployment model</th><th>Who uses it</th></tr></thead>
+          <tbody>
+            <tr><td>Public</td><td>Anyone; provider-owned (AWS, Azure, GCP)</td></tr>
+            <tr><td>Private</td><td>One organisation (on or off premises)</td></tr>
+            <tr><td>Community</td><td>Several organisations with shared requirements (e.g. government agencies)</td></tr>
+            <tr><td>Hybrid</td><td>A mix, e.g. private + public</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <p>Checking the PoE budget on an access switch, and turning an L3 switch port into a routed port toward a router.</p>
+        <div class="cli-block" data-title="SW1">
+<pre>SW1# show power inline
+Module   Available     Used     Remaining
+          (Watts)     (Watts)    (Watts)
+------   ---------   --------   ---------
+1           370.0       45.4       324.6
+Interface Admin  Oper       Power   Device              Class Max
+--------- ------ ---------- ------- ------------------- ----- ----
+Gi1/0/1   auto   on         15.4    IP Phone 8865       4     30.0
+Gi1/0/2   auto   on         30.0    AIR-AP2802I         4     30.0
+Gi1/0/3   auto   off        0.0     n/a                 n/a   30.0</pre>
+        </div>
+        <div class="cli-block" data-title="DSW1">
+<pre>DSW1(config)# ip routing
+DSW1(config)# interface g1/0/48
+DSW1(config-if)# no switchport
+DSW1(config-if)# ip address 10.0.0.1 255.255.255.252</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) A switch has a 370 W PoE budget. 12 phones use 7 W each and 6 APs use 30 W each. How many watts remain?</p>
+          <div class="calc-field"><label for="c1">Watts</label><input id="c1" type="text" data-answer="106|106W|106 W"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: used = 12 × 7 + 6 × 30 = 84 + 180 = 264 W → 370 − 264 = <strong>106 W</strong>.</li>
+              <li>Method 2: subtract step by step: 370 − 180 (APs) = 190; 190 − 84 (phones) = <strong>106 W</strong> ✓. Enough for 3 more 30 W APs (90 W), not 4.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) A spine-leaf fabric has 4 spines and 16 leaves. How many leaf-to-spine links are needed (one link per pair)?</p>
+          <div class="calc-field"><label for="c2">Links</label><input id="c2" type="text" data-answer="64"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: each leaf connects to every spine → 16 × 4 = <strong>64</strong>.</li>
+              <li>Method 2: count from the spines: each spine has 16 leaf ports → 4 × 16 = <strong>64</strong> ✓. (A full mesh of all 20 switches would need 20 × 19 ÷ 2 = 190.)</li>
+            </ol>
+          </details>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>IDS blocks attacks</td><td>IDS only alerts; IPS is inline and blocks.</td></tr>
+            <tr><td>Heavy ACL policy in the core</td><td>Policy belongs in distribution; core = speed.</td></tr>
+            <tr><td>Leaf-to-leaf links in spine-leaf</td><td>Never; leaves connect only to spines.</td></tr>
+            <tr><td>802.3af for a 25 W AP</td><td>Needs 802.3at (PoE+) or better.</td></tr>
+            <tr><td>SaaS: you patch the OS</td><td>Provider manages everything except users/settings.</td></tr>
+            <tr><td>MPLS encrypts traffic</td><td>It separates customers but does not encrypt; add IPsec if needed.</td></tr>
+            <tr><td>Multihomed = 2 links to one ISP</td><td>That's dual-homed; multihomed = two ISPs.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>Router between networks; L3 switch routes VLANs; NGFW knows apps; IPS blocks, IDS alerts.</li>
+          <li>PoE: af 15.4 W, at 30 W, bt 60–90 W; check the budget.</li>
+          <li>Two-tier = collapsed core; three-tier = access/distribution/core.</li>
+          <li>Spine-leaf: every leaf to every spine, east-west.</li>
+          <li>WAN: leased, MPLS, Internet (DSL, cable, fiber, 4G/5G) + VPN; SOHO all-in-one.</li>
+          <li>IaaS → PaaS → SaaS; public/private/community/hybrid; 5 NIST traits.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain why data centres moved from three-tier to spine-leaf</strong> before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>Modern applications send most traffic between servers inside the data centre (east-west), and in a three-tier design that traffic may cross a different number of switches depending on where the servers are, with STP blocking some links. In spine-leaf every leaf connects to every spine, so traffic between servers on any two leaves always crosses exactly leaf, spine, leaf, giving predictable latency and many equal-cost paths that can all be used at once. To grow, you add leaves for more ports or spines for more bandwidth without redesigning the network.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <div data-render="videos" data-objectives="1.1 1.2"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jump straight to Jeremy's own quiz chapters:</p>
+        <div data-render="video-quizzes" data-objectives="1.1 1.2"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th colspan="2">Components &amp; architectures in 30 seconds</th></tr></thead>
+          <tbody>
+            <tr><td>Devices</td><td>Router (L3, WAN) · L2 switch · L3 switch (SVIs) · NGFW (apps, IPS, URL) · IPS inline / IDS copy · AP + WLC · endpoints · servers</td></tr>
+            <tr><td>PoE</td><td>PSE → PD · af 15.4 W · at 30 W · bt 60/90 W · <code>show power inline</code></td></tr>
+            <tr><td>Campus</td><td>Two-tier collapsed core · three-tier access / distribution / core</td></tr>
+            <tr><td>Data centre</td><td>Spine-leaf: every leaf ↔ every spine, no leaf-leaf/spine-spine, east-west</td></tr>
+            <tr><td>WAN</td><td>Leased · MPLS (CE/PE/P) · DSL · cable · fiber · 4G/5G · VPN · single/dual-homed, multihomed</td></tr>
+            <tr><td>SOHO</td><td>Router + switch + AP + firewall + DHCP + NAT in one box</td></tr>
+            <tr><td>Cloud</td><td>IaaS · PaaS · SaaS · public / private / community / hybrid · self-service, broad access, pooling, elasticity, measured</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-2.1">2.1 VLANs / SVIs</a></td><td>L3 switches route between VLANs</td></tr>
+            <tr><td><a href="../index.html#obj-2.6">2.6 Wireless architectures</a></td><td>APs and WLC deployments</td></tr>
+            <tr><td><a href="../index.html#obj-5.5">5.5 VPNs</a></td><td>Securing WAN over the Internet</td></tr>
+            <tr><td><a href="../index.html#obj-6.3">6.3 SDN</a></td><td>Controllers, underlay/overlay fabrics</td></tr>
+            <tr><td><a href="../index.html#obj-1.12">1.12 Virtualization</a></td><td>VMs and containers behind cloud services</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <div data-render="practice-log" data-objectives="1.1 1.2"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

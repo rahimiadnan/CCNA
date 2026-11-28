@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VLANs, trunks &amp; inter-VLAN routing · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="vlans">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D1 D2"></span> <span class="obj-id">1.13</span> <span class="obj-id">2.1</span> <span class="obj-id">2.2</span> Switching concepts, VLANs and interswitch connectivity</p>
+          <h1>VLANs, trunks, DTP/VTP &amp; inter-VLAN routing</h1>
+          <p class="meta">
+            <span>📗 Revision note (light)</span>
+            <span>⏱ ~45 min read</span>
+            <span>Jeremy: Day 5–6, 16–19, 46 + labs</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-2.1">⬅ Objective 2.1 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>A switch learns SOURCE MACs</strong> and forwards by DESTINATION MAC. Unknown, broadcast and multicast frames are flooded inside the VLAN.</li>
+          <li><strong>A VLAN is one broadcast domain = one IP subnet.</strong> Normal range 1–1005, extended 1006–4094. Every port starts in VLAN 1.</li>
+          <li><strong>Access port</strong> = one data VLAN (+ optional voice VLAN), untagged. <strong>Trunk</strong> = many VLANs, tagged with 802.1Q, except the native VLAN.</li>
+          <li><strong>Native VLAN must match</strong> on both ends. The allowed list is replaced unless you use <code>add</code>.</li>
+          <li><strong>Between VLANs you need Layer 3:</strong> router on a stick (subinterfaces) or a Layer 3 switch (SVIs + <code>ip routing</code>).</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Domain 2 (Network Access) is 20% of the exam, and VLANs/trunks are its core. Every lab topology uses them.</td></tr>
+            <tr><td>Question types</td><td>Predict MAC learning/flooding, read <code>show vlan brief</code> / <code>show interfaces trunk</code>, DTP outcomes, ROAS/SVI config errors.</td></tr>
+            <tr><td>Goal</td><td>Configure access, voice and trunk ports from memory and spot a wrong VLAN, native or allowed list in one look.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>A VLAN splits one physical switch into several separate virtual switches. A trunk carries several VLANs on one cable.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>Smaller broadcast domains, security between groups (e.g. Sales vs Finance) and flexibility: a user's VLAN does not depend on where the cable is.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>Each port is assigned a VLAN. Between switches, frames get a 4-byte 802.1Q tag that says which VLAN they belong to. A router or L3 switch moves traffic between VLANs.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of an office tower in KL with different companies on different floors, sharing the same lifts.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>Networking term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>Guard writing down which door each courier came in from</td><td>MAC learning</td><td>He learns from where people came from (source), not where they are going.</td></tr>
+            <tr><td>Guard shouting on the floor's PA when he doesn't know the unit</td><td>Flooding</td><td>Everyone on that floor hears it — but not other companies.</td></tr>
+            <tr><td>Each company on its own floor</td><td>VLAN</td><td>Same building (switch), but separate groups that don't hear each other.</td></tr>
+            <tr><td>Door into one company's office</td><td>Access port</td><td>Leads to exactly one company (VLAN).</td></tr>
+            <tr><td>The lift between floors, each passenger wearing a company lanyard</td><td>Trunk + 802.1Q tag</td><td>One shaft carries everyone; the lanyard says which floor they belong to.</td></tr>
+            <tr><td>Visitors without a lanyard go to the lobby floor</td><td>Native VLAN</td><td>Untagged frames on a trunk belong to the native VLAN.</td></tr>
+            <tr><td>Building receptionist who walks you to another company</td><td>Router / SVI</td><td>The only way between floors (VLANs) is through Layer 3.</td></tr>
+            <tr><td>Building management (JMB) notice board that every floor copies</td><td>VTP</td><td>The newest notice (highest revision) replaces everyone's copy — even a wrong one.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3>1. How a switch forwards frames (objective 1.13)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Frame type</th><th>Switch action</th></tr></thead>
+          <tbody>
+            <tr id="term-mac-table"><td>Every frame</td><td>Learn: add/refresh <em>source MAC → incoming port + VLAN</em> in the MAC address table. Dynamic entries age out after 300 s idle.</td></tr>
+            <tr><td>Known unicast (destination MAC in the table)</td><td><strong>Forward</strong> out that one port only.</td></tr>
+            <tr><td>Known unicast, destination on the SAME port it came in</td><td><strong>Filter</strong> (drop) — the receiver already heard it.</td></tr>
+            <tr><td>Unknown unicast</td><td><strong>Flood</strong> out all ports in the same VLAN except the incoming port.</td></tr>
+            <tr><td>Broadcast (FFFF.FFFF.FFFF)</td><td><strong>Flood</strong> in the VLAN.</td></tr>
+            <tr><td>Multicast</td><td>Flooded in the VLAN by default (unless IGMP snooping).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>2. VLAN facts</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Item</th><th>Fact</th></tr></thead>
+          <tbody>
+            <tr id="term-vlan"><td>VLAN</td><td>Layer 2 broadcast domain. Design rule: one VLAN = one IP subnet.</td></tr>
+            <tr><td>Normal range</td><td>1–1005. 1 = default; 1002–1005 = reserved (old FDDI/Token Ring). These five cannot be deleted.</td></tr>
+            <tr><td>Extended range</td><td>1006–4094. 0 and 4095 are reserved.</td></tr>
+            <tr><td>Default name</td><td>VLAN0010 for VLAN 10, until you use <code>name</code>.</td></tr>
+            <tr><td>Stored in</td><td><code>flash:vlan.dat</code> (normal range), not the running-config (unless VTP transparent).</td></tr>
+            <tr><td>Voice VLAN</td><td>Access port with <code>switchport voice vlan</code>. The phone tags voice (learns the VLAN by CDP); the PC behind it stays untagged in the access VLAN.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>3. Trunks and 802.1Q (objective 2.2)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Field of the 802.1Q tag (4 bytes, after the source MAC)</th><th>Bits</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>TPID</td><td>16</td><td>0x8100 = "this frame is tagged"</td></tr>
+            <tr><td>PCP</td><td>3</td><td>Priority (CoS 0–7) — used by QoS</td></tr>
+            <tr><td>DEI</td><td>1</td><td>Drop eligible</td></tr>
+            <tr><td>VID</td><td>12</td><td>VLAN ID 0–4095 (1–4094 usable)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trunk item</th><th>Fact</th></tr></thead>
+          <tbody>
+            <tr id="term-trunk"><td>Trunk</td><td>Carries many VLANs; every frame is tagged except the native VLAN.</td></tr>
+            <tr id="term-native-vlan"><td>Native VLAN</td><td>Untagged VLAN, default 1. Mismatch → CDP warns <code>%CDP-4-NATIVE_VLAN_MISMATCH</code> and frames leak between the two native VLANs. Best practice: an unused VLAN (e.g. 99) on both ends.</td></tr>
+            <tr><td>ISL</td><td>Old Cisco-only trunking. 2960 supports only 802.1Q; on a 3560 type <code>switchport trunk encapsulation dot1q</code> before <code>switchport mode trunk</code>.</td></tr>
+            <tr><td>Allowed list</td><td>Default all (1–4094). <code>allowed vlan X</code> replaces, <code>add</code> / <code>remove</code> / <code>except</code> edit.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>4. DTP and VTP (Cisco, background)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-dtp">DTP result</th><th>access</th><th>dynamic auto</th><th>dynamic desirable</th><th>trunk</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">access</th><td>Access</td><td>Access</td><td>Access</td><td>Mismatch ✗</td></tr>
+            <tr><th scope="row">dynamic auto</th><td>Access</td><td>Access</td><td>Trunk</td><td>Trunk</td></tr>
+            <tr><th scope="row">dynamic desirable</th><td>Access</td><td>Trunk</td><td>Trunk</td><td>Trunk</td></tr>
+            <tr><th scope="row">trunk</th><td>Mismatch ✗</td><td>Trunk</td><td>Trunk</td><td>Trunk</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>Best practice: hard-code <code>switchport mode access</code> or <code>switchport mode trunk</code> and add <code>switchport nonegotiate</code> on trunks. DTP left on is a VLAN-hopping risk.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-vtp">VTP mode</th><th>Create/delete VLANs?</th><th>Syncs to higher revision?</th><th>Forwards ads?</th></tr></thead>
+          <tbody>
+            <tr><td>Server (default)</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+            <tr><td>Client</td><td>No</td><td>Yes</td><td>Yes</td></tr>
+            <tr><td>Transparent</td><td>Yes (local only)</td><td>No (revision 0)</td><td>Yes</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>5. Inter-VLAN routing</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Method</th><th>How</th><th>Pros / cons</th></tr></thead>
+          <tbody>
+            <tr><td>Router interface per VLAN</td><td>One physical router port per VLAN, each on an access port</td><td>Simple; wastes ports</td></tr>
+            <tr id="term-roas"><td>Router on a stick (ROAS)</td><td>One trunk to the router; subinterface per VLAN with <code>encapsulation dot1Q</code></td><td>One port; all inter-VLAN traffic shares one link</td></tr>
+            <tr id="term-svi"><td>Layer 3 switch SVIs</td><td><code>ip routing</code> + <code>interface vlan X</code> with an IP (the hosts' gateway)</td><td>Fast, scalable; the modern choice</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <p>Topology: PCs in VLAN 10 (192.168.10.0/24) and VLAN 20 (192.168.20.0/24) on SW1. SW1 G0/1 trunks to R1 G0/0 (router on a stick). Native VLAN 99 (unused).</p>
+        <div class="cli-block" data-title="SW1">
+<pre>SW1(config)# vlan 10
+SW1(config-vlan)# name SALES
+SW1(config-vlan)# vlan 20
+SW1(config-vlan)# name FINANCE
+SW1(config-vlan)# vlan 99
+SW1(config-vlan)# name NATIVE
+SW1(config-vlan)# exit
+SW1(config)# interface range f0/1 - 10
+SW1(config-if-range)# switchport mode access
+SW1(config-if-range)# switchport access vlan 10
+SW1(config-if-range)# switchport voice vlan 11
+% Voice VLAN does not exist. Creating vlan 11
+SW1(config-if-range)# interface range f0/11 - 20
+SW1(config-if-range)# switchport mode access
+SW1(config-if-range)# switchport access vlan 20
+SW1(config-if-range)# interface g0/1
+SW1(config-if)# switchport mode trunk
+SW1(config-if)# switchport trunk native vlan 99
+SW1(config-if)# switchport trunk allowed vlan 10,11,20,99
+SW1(config-if)# switchport nonegotiate</pre>
+        </div>
+        <div class="cli-block" data-title="R1">
+<pre>R1(config)# interface g0/0
+R1(config-if)# no shutdown
+R1(config-if)# interface g0/0.10
+R1(config-subif)# encapsulation dot1Q 10
+R1(config-subif)# ip address 192.168.10.1 255.255.255.0
+R1(config-subif)# interface g0/0.20
+R1(config-subif)# encapsulation dot1Q 20
+R1(config-subif)# ip address 192.168.20.1 255.255.255.0
+R1(config-subif)# interface g0/0.99
+R1(config-subif)# encapsulation dot1Q 99 native</pre>
+        </div>
+        <p>The same routing on a Layer 3 switch instead of R1:</p>
+        <div class="cli-block" data-title="DSW1">
+<pre>DSW1(config)# ip routing
+DSW1(config)# interface vlan 10
+DSW1(config-if)# ip address 192.168.10.1 255.255.255.0
+DSW1(config-if)# no shutdown
+DSW1(config-if)# interface vlan 20
+DSW1(config-if)# ip address 192.168.20.1 255.255.255.0
+DSW1(config-if)# no shutdown</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h3>Annotated show output</h3>
+        <div class="cli-block" data-title="SW1" data-copy="all">
+<pre>SW1# show vlan brief
+VLAN Name                             Status    Ports
+---- -------------------------------- --------- -------------------------------
+1    default                          active    Fa0/21, Fa0/22, Fa0/23, Fa0/24, Gi0/2
+10   SALES                            active    Fa0/1, Fa0/2, Fa0/3, Fa0/4 ...
+11   VLAN0011                         active    Fa0/1, Fa0/2, Fa0/3, Fa0/4 ...
+20   FINANCE                          active    Fa0/11, Fa0/12, Fa0/13 ...
+99   NATIVE                           active
+1002 fddi-default                     act/unsup
+...</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>What to notice</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>Gi0/1 is missing</td><td>Trunk ports are not listed in <code>show vlan brief</code>.</td></tr>
+            <tr><td>VLAN 11 shows Fa0/1–10 too</td><td>Voice VLAN ports appear in both their access and voice VLAN.</td></tr>
+            <tr><td>VLAN 11 name VLAN0011</td><td>Created automatically by <code>switchport voice vlan 11</code>, never named.</td></tr>
+            <tr><td>VLAN 99 has no ports</td><td>Correct: it is used only as the untagged native VLAN on the trunk.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) The 802.1Q VLAN ID field is 12 bits. How many VLAN IDs can actually be used?</p>
+          <div class="calc-field"><label for="c1">Usable VLAN IDs</label><input id="c1" type="text" data-answer="4094|4,094"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: 2<sup>12</sup> = 4096 values (0–4095). Minus the 2 reserved IDs 0 and 4095 = <strong>4094</strong>.</li>
+              <li>Method 2: the usable range is 1–4094 → 4094 − 1 + 1 = <strong>4094</strong> ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) A standard untagged Ethernet frame is at most 1518 bytes. What is the maximum size of the same frame when it crosses an 802.1Q trunk in a tagged VLAN?</p>
+          <div class="calc-field"><label for="c2">Bytes</label><input id="c2" type="text" data-answer="1522|1,522"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: 1518 + 4-byte tag = <strong>1522</strong>.</li>
+              <li>Method 2: build it up: 14 header (6 dst + 6 src + 2 type) + 4 tag + 1500 payload + 4 FCS = <strong>1522</strong> ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>"The switch learns the destination MAC"</td><td>It learns the SOURCE MAC; the destination decides forward vs flood.</td></tr>
+            <tr><td>Flooding out every port</td><td>Only ports in the same VLAN, never back out the incoming port.</td></tr>
+            <tr><td><code>switchport trunk allowed vlan 30</code> to "add" a VLAN</td><td>It replaces the list. Use <code>add</code>.</td></tr>
+            <tr><td>Looking for a trunk port in <code>show vlan brief</code></td><td>Trunks are only in <code>show interfaces trunk</code>.</td></tr>
+            <tr><td>Subinterface number sets the VLAN</td><td><code>encapsulation dot1Q X</code> sets it; the number is just a label.</td></tr>
+            <tr><td>SVI configured but down/down</td><td>The VLAN must exist with at least one up port forwarding in it, and the SVI needs <code>no shutdown</code>.</td></tr>
+            <tr><td>Two dynamic auto ports form a trunk</td><td>They stay access — one side must be desirable or trunk.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>Learn source, forward by destination, flood unknowns inside the VLAN.</li>
+          <li>One VLAN = one subnet; normal 1–1005, extended 1006–4094, VLAN 1 default.</li>
+          <li>802.1Q = 4-byte tag, 12-bit VID; the native VLAN is untagged and must match.</li>
+          <li>Allowed list: always use <code>add</code> when adding.</li>
+          <li>Inter-VLAN routing: ROAS subinterfaces or L3 switch SVIs + <code>ip routing</code>.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain how a PC in VLAN 10 reaches a PC in VLAN 20 through router on a stick</strong> before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>The PC in VLAN 10 sees that the destination is in another subnet, so it sends the frame to its default gateway, the router's VLAN 10 subinterface. The switch carries the frame over the trunk with an 802.1Q tag of 10; the router matches it to the subinterface with <code>encapsulation dot1Q 10</code>, routes the packet, and sends it back out the VLAN 20 subinterface with a tag of 20. The switch reads the tag, removes it and forwards the frame out the access port of the destination PC in VLAN 20.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <div data-render="videos" data-objectives="1.13 2.1 2.2"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jump straight to Jeremy's own quiz chapters:</p>
+        <div data-render="video-quizzes" data-objectives="1.13 2.1 2.2"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th colspan="2">VLANs in 30 seconds</th></tr></thead>
+          <tbody>
+            <tr><td>Switching</td><td>Learn source · forward known · flood unknown/broadcast in VLAN · age 300 s</td></tr>
+            <tr><td>Ranges</td><td>Normal 1–1005 · extended 1006–4094 · default VLAN 1</td></tr>
+            <tr><td>Access</td><td><code>switchport mode access</code> · <code>access vlan 10</code> · <code>voice vlan 11</code></td></tr>
+            <tr><td>Trunk</td><td><code>mode trunk</code> · <code>native vlan 99</code> · <code>allowed vlan add X</code> · <code>nonegotiate</code></td></tr>
+            <tr><td>802.1Q</td><td>4 bytes · TPID 0x8100 · PCP 3 · DEI 1 · VID 12</td></tr>
+            <tr><td>DTP</td><td>auto+auto = access · anything with desirable/trunk = trunk · access+trunk = mismatch</td></tr>
+            <tr><td>ROAS</td><td><code>int g0/0.10</code> · <code>encapsulation dot1Q 10</code> · <code>ip address</code></td></tr>
+            <tr><td>SVI</td><td><code>ip routing</code> · <code>int vlan 10</code> · <code>ip address</code> · <code>no shut</code></td></tr>
+            <tr><td>Verify</td><td><code>show vlan brief</code> · <code>show interfaces trunk</code> · <code>show interfaces X switchport</code> · <code>show mac address-table</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-2.5">2.5 STP</a></td><td>Rapid PVST+ runs one spanning tree per VLAN</td></tr>
+            <tr><td><a href="../index.html#obj-2.4">2.4 EtherChannel</a></td><td>A Port-channel is often configured as a trunk</td></tr>
+            <tr><td><a href="../index.html#obj-3.5">3.5 FHRP</a></td><td>HSRP gives the VLAN gateway (SVI/subinterface) redundancy</td></tr>
+            <tr><td><a href="../index.html#obj-5.7">5.7 Layer 2 security</a></td><td>VLAN hopping, DTP and native VLAN hardening</td></tr>
+            <tr><td><a href="../index.html#obj-4.3">4.3 DHCP relay</a></td><td><code>ip helper-address</code> goes on the SVI or subinterface</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <div data-render="practice-log" data-objectives="1.13 2.1 2.2"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

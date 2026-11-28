@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>STP deep dive · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="stp">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D2"></span> <span class="obj-id">2.5</span> Interpret basic operations of Rapid PVST+ Spanning Tree Protocol</p>
+          <h1>Spanning Tree (STP / Rapid PVST+) — deep dive</h1>
+          <p class="meta">
+            <span>🔥 Your hard topic</span>
+            <span>⏱ ~75 min read + 30–40 min lab</span>
+            <span>Jeremy: Day 20–22 + STP toolkit + labs</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-2.5">⬅ Objective 2.5 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>Redundant switch links create loops.</strong> Ethernet has no TTL, so broadcasts circle forever (broadcast storm) and MAC tables flap.</li>
+          <li><strong>STP breaks loops by blocking some ports.</strong> It elects one <strong>root bridge</strong> (lowest bridge ID), then picks the best path from every switch to the root.</li>
+          <li><strong>Each non-root switch has one root port; each link has one designated port.</strong> Every other port discards (blocks).</li>
+          <li><strong>Rapid PVST+</strong> = Cisco's per-VLAN version of RSTP (802.1w). Three states (discarding, learning, forwarding), roles root/designated/alternate/backup, convergence in about a second.</li>
+          <li><strong>Protect the tree:</strong> PortFast + BPDU guard on host ports, root guard where the root must never appear, loop guard against missing BPDUs.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Domain 2 (Network Access) is 20%. 2.5 is an "interpret" objective: you must read <code>show spanning-tree</code> output and predict roles.</td></tr>
+            <tr><td>Question types</td><td>Pick the root bridge, find the root port, name the blocked port, compute priorities, choose the right guard feature.</td></tr>
+            <tr><td>Real life</td><td>Every campus LAN with redundant uplinks depends on STP. One mistake (a rogue switch, a wrong priority) can take a whole site down.</td></tr>
+            <tr><td>Links to other topics</td><td>VLANs and trunks (2.1, 2.2), EtherChannel (2.4: bundles look like one STP link), FHRP (3.5: keep the STP root and the HSRP active router on the same switch).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>A protocol that switches run together to turn a network with loops into a loop-free tree.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>We want spare links for redundancy, but a loop in a switched network melts it down in seconds.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>1) Elect the root bridge. 2) Every other switch finds its cheapest path to the root (root port). 3) Every link gets one forwarding side (designated port). 4) All other ports discard — until a link fails, then a blocked port takes over.</td></tr>
+            <tr><th scope="row">Real life?</th><td>Like closing some roads in a housing estate so that traffic can never drive in circles, but keeping them ready to open if the main road floods.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of the KTM Komuter and LRT network around KL Sentral, and the roads in a taman (housing estate).</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>STP term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>KL Sentral — every route is measured from here</td><td>Root bridge</td><td>All costs and directions are counted toward the root.</td></tr>
+            <tr><td>The oldest MyKad number wins the tie (lowest number)</td><td>Lowest bridge ID wins</td><td>STP always prefers the LOWEST value: priority, then MAC.</td></tr>
+            <tr><td>Your best way to KL Sentral from your station</td><td>Root port</td><td>Each switch keeps exactly one best exit toward the root.</td></tr>
+            <tr><td>The one traffic warden allowed to wave cars onto a road</td><td>Designated port</td><td>One forwarding side per link.</td></tr>
+            <tr><td>A back lane closed with a barrier, opened only if the main road floods</td><td>Alternate (blocked) port</td><td>Ready as a spare path; RSTP opens it in about a second.</td></tr>
+            <tr><td>Toll charge per highway section</td><td>Path cost</td><td>Faster link = lower cost; the total to the root decides.</td></tr>
+            <tr><td>Express lane for cars only, no lorries</td><td>PortFast</td><td>Only for end devices (PCs), never for switches.</td></tr>
+            <tr><td>Guardhouse that locks the gate when a lorry tries to enter</td><td>BPDU guard</td><td>A switch (BPDU) on a PC port → port shut (err-disabled).</td></tr>
+            <tr><td>JMB rule: nobody from outside may become the new chairman</td><td>Root guard</td><td>A "better root" from that direction is refused.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3 id="key-terms">0. Key terms</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr id="term-bpdu"><td><strong>BPDU</strong></td><td>Bridge Protocol Data Unit: the STP message. Carries root ID, root cost, sender bridge ID and port ID. Sent every 2 s (hello).</td></tr>
+            <tr id="term-root-bridge"><td><strong>Root bridge</strong></td><td>The switch with the lowest bridge ID. All its ports are designated. It has no root port.</td></tr>
+            <tr><td><strong>Bridge ID (BID)</strong></td><td>Priority (default 32768) + extended system ID (VLAN) + MAC address.</td></tr>
+            <tr><td><strong>Root cost</strong></td><td>Total cost from a switch to the root: the sum of the costs of the ports that RECEIVE the root's BPDUs along the path.</td></tr>
+            <tr id="term-portfast"><td><strong>PortFast</strong></td><td>Makes an access port an edge port: it goes straight to forwarding. For end hosts only.</td></tr>
+            <tr><td><strong>Superior BPDU</strong></td><td>A BPDU that advertises a better (lower) root ID or a better path than the one the port already knows.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>1. Why loops are deadly</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Problem</th><th>What happens</th></tr></thead>
+          <tbody>
+            <tr><td>Broadcast storm</td><td>A broadcast is flooded out every port, comes back on the loop and is flooded again — forever. Ethernet frames have no TTL.</td></tr>
+            <tr><td>MAC address flapping</td><td>The same source MAC arrives on different ports, so the MAC table keeps changing.</td></tr>
+            <tr><td>Duplicate frames</td><td>Unknown unicasts arrive at the destination several times.</td></tr>
+            <tr><td>Result</td><td>CPU at 100%, links full, network down within seconds.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>2. STP versions</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th></th><th>802.1D (STP)</th><th>PVST+ (Cisco)</th><th>802.1w (RSTP)</th><th>Rapid PVST+ (Cisco)</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Trees</th><td>One for all VLANs</td><td>One per VLAN</td><td>One for all VLANs</td><td>One per VLAN</td></tr>
+            <tr><th scope="row">Convergence</th><td>30–50 s</td><td>30–50 s</td><td>~1 s (few s)</td><td>~1 s (few s)</td></tr>
+            <tr><th scope="row">States</th><td colspan="2">Blocking, Listening, Learning, Forwarding, Disabled</td><td colspan="2">Discarding, Learning, Forwarding</td></tr>
+            <tr><th scope="row">Command</th><td>—</td><td><code>spanning-tree mode pvst</code></td><td>—</td><td><code>spanning-tree mode rapid-pvst</code></td></tr>
+            <tr><th scope="row">Exam focus</th><td>Timers, states</td><td>Per-VLAN root</td><td>Roles, link types</td><td><strong>Objective 2.5</strong></td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>3. Bridge ID and the root election</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Field</th><th>Size</th><th>Values</th></tr></thead>
+          <tbody>
+            <tr><td>Bridge priority</td><td>4 bits</td><td>0–61440 in steps of 4096 (default 32768)</td></tr>
+            <tr><td>Extended system ID</td><td>12 bits</td><td>The VLAN number (1–4094)</td></tr>
+            <tr><td>MAC address</td><td>48 bits</td><td>Switch base MAC — tie-breaker only</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-memorize"><p>Displayed priority = configured priority + VLAN. VLAN 1 default = 32769. The LOWEST bridge ID becomes root: compare priority first, then MAC.</p></div>
+
+        <h3>4. Port roles and how they are chosen</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Step</th><th>Decision</th><th>Tie-breakers (lowest wins each time)</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>Root bridge</td><td>Priority → MAC</td></tr>
+            <tr><td>2</td><td>One <strong>root port</strong> per non-root switch</td><td>Root cost → neighbor bridge ID → neighbor port ID</td></tr>
+            <tr><td>3</td><td>One <strong>designated port</strong> per link</td><td>Root cost of the switch → bridge ID → port ID</td></tr>
+            <tr><td>4</td><td>All other ports</td><td>Alternate (or backup) → discarding</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Speed</th><th>Short cost (default)</th><th>Long cost</th></tr></thead>
+          <tbody>
+            <tr><td>10 Mbps</td><td>100</td><td>2,000,000</td></tr>
+            <tr><td>100 Mbps</td><td>19</td><td>200,000</td></tr>
+            <tr><td>1 Gbps</td><td>4</td><td>20,000</td></tr>
+            <tr><td>10 Gbps</td><td>2</td><td>2,000</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>Port ID = port priority (default 128, steps of 16) + port number, shown as <code>128.25</code>. On a 2960, Gi0/1 = port 25 and Gi0/2 = port 26.</p></div>
+
+        <div class="stepper" aria-label="STP election on a triangle of switches">
+          <svg viewBox="0 0 700 320" role="img" aria-label="Three switches in a triangle electing a root bridge and blocking one port">
+            <g style="stroke: var(--muted); stroke-width: 3">
+              <line x1="350" y1="80" x2="160" y2="240"></line>
+              <line x1="350" y1="80" x2="540" y2="240"></line>
+              <line x1="190" y1="260" x2="510" y2="260"></line>
+            </g>
+            <g font-size="13" text-anchor="middle">
+              <rect data-step="1 2 3 4 5" x="290" y="40" width="120" height="60" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect>
+              <text x="350" y="65" font-weight="700">SW1</text><text x="350" y="85" font-size="11">32769 · …1100</text>
+              <rect data-step="1 3 4" x="100" y="230" width="120" height="60" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect>
+              <text x="160" y="255" font-weight="700">SW2</text><text x="160" y="275" font-size="11">32769 · …2200</text>
+              <rect data-step="1 3 4 5" x="480" y="230" width="120" height="60" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect>
+              <text x="540" y="255" font-weight="700">SW3</text><text x="540" y="275" font-size="11">32769 · …3300</text>
+              <text data-step="2 3 4 5" x="350" y="25" font-weight="700" font-size="14">★ ROOT</text>
+              <text data-step="3" x="225" y="210" font-size="12">RP (cost 4)</text>
+              <text data-step="3" x="475" y="210" font-size="12">RP (cost 4)</text>
+              <text data-step="4" x="270" y="250" font-size="12">DP (SW2 wins)</text>
+              <circle data-step="5" class="packet" cx="465" cy="260" r="10"></circle>
+              <text data-step="5" x="430" y="300" font-size="12">Alternate · discarding</text>
+            </g>
+          </svg>
+          <ol class="stepper-steps">
+            <li><strong>Everyone claims to be root.</strong> All three switches start by sending BPDUs that name themselves as root. All priorities are the default 32769 (VLAN 1).</li>
+            <li><strong>Root election.</strong> Priorities tie, so the lowest MAC wins: SW1 (…1100) &lt; SW2 (…2200) &lt; SW3 (…3300). SW1 is the root; SW2 and SW3 stop claiming and relay SW1's BPDUs.</li>
+            <li><strong>Root ports.</strong> SW2 and SW3 each have a direct 1 Gbps link to SW1 (cost 4) and a longer path via the other switch (4 + 4 = 8). Each picks its direct link as the root port (RP).</li>
+            <li><strong>Designated port on the SW2–SW3 link.</strong> Both switches have root cost 4. Tie → lower bridge ID: SW2 (…2200) wins, so SW2's port on that link is designated (DP). Both SW1 ports are designated because SW1 is root.</li>
+            <li><strong>Block the leftover port.</strong> SW3's port on the SW2–SW3 link is neither root nor designated → <strong>alternate, discarding</strong>. The loop is broken. If SW3's root port fails, this alternate port takes over in about a second (RSTP).</li>
+          </ol>
+        </div>
+
+        <h3>5. 802.1D states and timers vs RSTP</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>802.1D state</th><th>Learns MACs?</th><th>Forwards frames?</th><th>Time</th><th>RSTP state</th></tr></thead>
+          <tbody>
+            <tr><td>Disabled</td><td class="no">No</td><td class="no">No</td><td>—</td><td rowspan="3">Discarding</td></tr>
+            <tr><td>Blocking</td><td class="no">No</td><td class="no">No</td><td>until max age 20 s expires</td></tr>
+            <tr><td>Listening</td><td class="no">No</td><td class="no">No</td><td>forward delay 15 s</td></tr>
+            <tr><td>Learning</td><td class="yes">Yes</td><td class="no">No</td><td>forward delay 15 s</td><td>Learning</td></tr>
+            <tr><td>Forwarding</td><td class="yes">Yes</td><td class="yes">Yes</td><td>—</td><td>Forwarding</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>RSTP role</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>Root</td><td>Best path to the root (one per non-root switch)</td></tr>
+            <tr><td>Designated</td><td>Forwarding port on a link (one per link)</td></tr>
+            <tr><td>Alternate</td><td>Discarding; backup path to the root via ANOTHER switch</td></tr>
+            <tr><td>Backup</td><td>Discarding; backup for a designated port on the SAME switch (shared segment / hub)</td></tr>
+            <tr><td>Disabled</td><td>Shut down port</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>RSTP link type</th><th>When</th><th>Fast transition?</th></tr></thead>
+          <tbody>
+            <tr><td>Edge</td><td>PortFast port to a host</td><td class="yes">Yes, immediately</td></tr>
+            <tr><td>Point-to-point</td><td>Full-duplex link to another switch</td><td class="yes">Yes, proposal/agreement handshake</td></tr>
+            <tr><td>Shared</td><td>Half-duplex link (hub)</td><td class="no">No, falls back to timers</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>6. Protecting the tree: PortFast and the four guards</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Feature</th><th>Use on</th><th>Trigger</th><th>Action</th><th>Recovery</th></tr></thead>
+          <tbody>
+            <tr><td>PortFast</td><td>Access ports to hosts</td><td>—</td><td>Port forwards immediately</td><td>Loses PortFast if a BPDU arrives</td></tr>
+            <tr><td>BPDU guard</td><td>PortFast ports</td><td>Any BPDU received</td><td>Err-disabled</td><td>Manual (shut/no shut) or <code>errdisable recovery</code></td></tr>
+            <tr><td>BPDU filter (interface)</td><td>Rarely — special cases</td><td>—</td><td>Sends no BPDUs, ignores received ones (STP off on that port)</td><td>—</td></tr>
+            <tr><td>BPDU filter (global, PortFast default)</td><td>PortFast ports</td><td>BPDU received</td><td>Stops sending BPDUs; on a received BPDU the port loses PortFast and acts normally</td><td>Automatic</td></tr>
+            <tr><td>Root guard</td><td>Designated ports where the root must never appear</td><td>Superior BPDU</td><td>Root-inconsistent (blocked)</td><td>Automatic when superior BPDUs stop</td></tr>
+            <tr><td>Loop guard</td><td>Root/alternate ports on switch links</td><td>BPDUs stop arriving</td><td>Loop-inconsistent (blocked) instead of forwarding</td><td>Automatic when BPDUs return</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <h3>Configuration example</h3>
+        <div class="cli-block" data-title="SW1">
+<pre>! SW1 = root for VLAN 10, backup root for VLAN 20
+SW1(config)# spanning-tree mode rapid-pvst
+SW1(config)# spanning-tree vlan 10 root primary
+SW1(config)# spanning-tree vlan 20 root secondary
+! G0/2 faces SW3, which must never become root
+SW1(config)# interface g0/2
+SW1(config-if)# spanning-tree guard root</pre>
+        </div>
+        <div class="cli-block" data-title="SW2">
+<pre>SW2(config)# spanning-tree mode rapid-pvst
+SW2(config)# spanning-tree vlan 20 root primary
+SW2(config)# spanning-tree vlan 10 root secondary
+! Fa0/1 = PC1
+SW2(config)# interface fa0/1
+SW2(config-if)# switchport mode access
+SW2(config-if)# spanning-tree portfast
+SW2(config-if)# spanning-tree bpduguard enable</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><code>spanning-tree mode rapid-pvst</code></td><td>Same mode on every switch for fast convergence.</td></tr>
+            <tr><td><code>root primary</code> / <code>root secondary</code></td><td>Choose the root on purpose. Splitting VLAN 10 and VLAN 20 roots shares the load across both uplinks.</td></tr>
+            <tr><td><code>spanning-tree guard root</code></td><td>A switch connected to G0/2 can never take over as root.</td></tr>
+            <tr><td><code>switchport mode access</code> + <code>portfast</code></td><td>PortFast takes effect on access ports; PCs get their link (and DHCP) immediately.</td></tr>
+            <tr><td><code>bpduguard enable</code></td><td>If someone plugs a switch into the PC port, the port is err-disabled.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Command reference</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h3>Reading <code>show spanning-tree vlan 10</code></h3>
+        <div class="cli-block" data-title="SW3" data-copy="all">
+<pre>SW3# show spanning-tree vlan 10
+
+VLAN0010
+  Spanning tree enabled protocol rstp
+  Root ID    Priority    24586
+             Address     0019.e8a1.1100
+             Cost        4
+             Port        25 (GigabitEthernet0/1)
+             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec
+
+  Bridge ID  Priority    32778  (priority 32768 sys-id-ext 10)
+             Address     0019.e8a1.3300
+             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec
+             Aging Time  300 sec
+
+Interface           Role Sts Cost      Prio.Nbr Type
+------------------- ---- --- --------- -------- --------------------------------
+Fa0/1               Desg FWD 19        128.1    P2p Edge
+Gi0/1               Root FWD 4         128.25   P2p
+Gi0/2               Altn BLK 4         128.26   P2p</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Part</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>protocol rstp</code></td><td>Rapid PVST+ is running (<code>ieee</code> = classic PVST+).</td></tr>
+            <tr><td><code>Root ID Priority 24586</code>, <code>Address …1100</code></td><td>The root bridge: priority 24576 + VLAN 10, MAC of SW1.</td></tr>
+            <tr><td><code>Cost 4</code>, <code>Port 25 (GigabitEthernet0/1)</code></td><td>SW3's root cost and its root port. On the root itself this says "This bridge is the root".</td></tr>
+            <tr><td><code>Bridge ID Priority 32778 (priority 32768 sys-id-ext 10)</code></td><td>SW3's own BID: default priority + VLAN 10.</td></tr>
+            <tr><td><code>Fa0/1 Desg FWD … P2p Edge</code></td><td>PC port: designated, forwarding, PortFast (Edge).</td></tr>
+            <tr><td><code>Gi0/1 Root FWD 4 128.25</code></td><td>Root port, cost 4 (1 Gbps), port ID 128.25.</td></tr>
+            <tr><td><code>Gi0/2 Altn BLK</code></td><td>Alternate port, discarding (IOS shows BLK even with RSTP).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Reading <code>show spanning-tree summary</code></h3>
+        <div class="cli-block" data-title="SW1" data-copy="all">
+<pre>SW1# show spanning-tree summary
+Switch is in rapid-pvst mode
+Root bridge for: VLAN0010
+Extended system ID           is enabled
+Portfast Default             is disabled
+PortFast BPDU Guard Default  is disabled
+Portfast BPDU Filter Default is disabled
+Loopguard Default            is disabled
+Pathcost method used         is short
+
+Name                   Blocking Listening Learning Forwarding STP Active
+---------------------- -------- --------- -------- ---------- ----------
+VLAN0010                     0         0        0          2          2
+VLAN0020                     0         0        0          2          2
+! (output trimmed)</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line</th><th>What it tells you</th></tr></thead>
+          <tbody>
+            <tr><td><code>Switch is in rapid-pvst mode</code></td><td>STP mode.</td></tr>
+            <tr><td><code>Root bridge for: VLAN0010</code></td><td>This switch is root only for VLAN 10.</td></tr>
+            <tr><td><code>Portfast Default …</code>, <code>BPDU Guard Default …</code></td><td>Global defaults (<code>spanning-tree portfast default</code>, <code>portfast bpduguard default</code>) are off; per-interface settings may still be on.</td></tr>
+            <tr><td><code>Pathcost method used is short</code></td><td>Costs 100 / 19 / 4 / 2.</td></tr>
+            <tr><td>Per-VLAN counts</td><td>How many ports are in each state. On a root bridge there are no blocking ports.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="troubleshooting">Troubleshooting flowchart: unexpected root or a dead port?</h3>
+        <div class="flowchart">
+          <svg viewBox="0 0 760 560" role="img" aria-label="Flowchart: checks for STP problems">
+            <defs>
+              <marker id="fc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" style="fill: var(--muted)"></path>
+              </marker>
+            </defs>
+            <g font-size="14">
+              <g><rect x="20" y="20" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="43" font-weight="700">1. Is the port err-disabled?</text><text x="36" y="63" font-size="12">show interfaces status err-disabled</text></g>
+              <g><rect x="20" y="98" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="121" font-weight="700">2. Port BKN* root- or loop-inconsistent?</text><text x="36" y="141" font-size="12">show spanning-tree vlan X</text></g>
+              <g><rect x="20" y="176" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="199" font-weight="700">3. Is the expected switch the root?</text><text x="36" y="219" font-size="12">Root ID vs "This bridge is the root"</text></g>
+              <g><rect x="20" y="254" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="277" font-weight="700">4. Same STP mode on all switches?</text><text x="36" y="297" font-size="12">show spanning-tree summary</text></g>
+              <g><rect x="20" y="332" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="355" font-weight="700">5. Is the blocked port the one you expect?</text><text x="36" y="375" font-size="12">recalculate costs / tie-breakers</text></g>
+              <g><rect x="20" y="410" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="433" font-weight="700">6. Signs of a loop (CPU high, MAC flap)?</text><text x="36" y="453" font-size="12">look for BPDU filter / STP disabled</text></g>
+              <g><rect x="20" y="488" width="400" height="54" rx="8" style="fill: rgba(var(--green-rgb), .2); stroke: var(--green); stroke-width: 2"></rect><text x="36" y="520" font-weight="700">✓ Tree is as designed</text></g>
+            </g>
+            <g font-size="13">
+              <g><rect x="480" y="20" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="43">BPDU guard: remove the switch,</text><text x="494" y="62">then shut / no shut</text></g>
+              <g><rect x="480" y="98" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="121">Find the superior BPDU source</text><text x="494" y="140">(root guard) or lost BPDUs (loop)</text></g>
+              <g><rect x="480" y="176" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="199">Fix priorities: root primary /</text><text x="494" y="218">secondary on the right switches</text></g>
+              <g><rect x="480" y="254" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="286">spanning-tree mode rapid-pvst</text></g>
+              <g><rect x="480" y="332" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="355">Adjust cost or port-priority</text><text x="494" y="374">if you need a different path</text></g>
+              <g><rect x="480" y="410" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="433">Remove BPDU filter on switch</text><text x="494" y="452">links; re-enable STP</text></g>
+            </g>
+            <g style="stroke: var(--muted); stroke-width: 2" marker-end="url(#fc-arrow)">
+              <line x1="220" y1="74" x2="220" y2="96"></line>
+              <line x1="220" y1="152" x2="220" y2="174"></line>
+              <line x1="220" y1="230" x2="220" y2="252"></line>
+              <line x1="220" y1="308" x2="220" y2="330"></line>
+              <line x1="220" y1="386" x2="220" y2="408"></line>
+              <line x1="220" y1="464" x2="220" y2="486"></line>
+              <line x1="420" y1="47" x2="478" y2="47"></line>
+              <line x1="420" y1="125" x2="478" y2="125"></line>
+              <line x1="420" y1="203" x2="478" y2="203"></line>
+              <line x1="420" y1="281" x2="478" y2="281"></line>
+              <line x1="420" y1="359" x2="478" y2="359"></line>
+              <line x1="420" y1="437" x2="478" y2="437"></line>
+            </g>
+            <g font-size="12" font-weight="700">
+              <text x="228" y="90">No</text><text x="430" y="40">Yes</text>
+              <text x="228" y="168">No</text><text x="430" y="118">Yes</text>
+              <text x="228" y="246">Yes</text><text x="430" y="196">No</text>
+              <text x="228" y="324">Yes</text><text x="430" y="274">No</text>
+              <text x="228" y="402">Yes</text><text x="430" y="352">No</text>
+              <text x="228" y="480">No</text><text x="430" y="430">Yes</text>
+            </g>
+          </svg>
+        </div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) Bridge priority. You configure <code>spanning-tree vlan 10 priority 24576</code>. What priority does <code>show spanning-tree vlan 10</code> display?</p>
+          <div class="calc-field"><label for="c1">Displayed priority</label><input id="c1" type="text" data-answer="24586"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1 — add: configured priority + VLAN = 24576 + 10 = <strong>24586</strong>.</li>
+              <li>Method 2 — the 16-bit priority field: the top 4 bits hold the priority, the low 12 bits hold the VLAN.</li>
+            </ol>
+            <div class="table-wrap"><table class="compare-table">
+              <thead><tr><th>Bit value</th><th>32768</th><th>16384</th><th>8192</th><th>4096</th><th>2048</th><th>1024</th><th>512</th><th>256</th><th>128</th><th>64</th><th>32</th><th>16</th><th>8</th><th>4</th><th>2</th><th>1</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Part</th><td colspan="4">Priority (4 bits)</td><td colspan="12">Extended system ID = VLAN (12 bits)</td></tr>
+                <tr><th scope="row">Bit</th><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b1">1</span></td><td><span class="bw-bit b1">1</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b1">1</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b1">1</span></td><td><span class="bw-bit b0">0</span></td></tr>
+              </tbody>
+            </table></div>
+            <p>Priority bits: 16384 + 8192 = 24576. VLAN bits: 8 + 2 = 10. Total: 24576 + 10 = <strong>24586</strong> ✓. Both methods agree.</p>
+            <div class="box-tip"><p>Because the low 12 bits are the VLAN, you can only change the priority in steps of 4096 (the smallest priority bit).</p></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) Root election. All three switches use the default priority in VLAN 1. SW1 MAC 0019.e8a1.1100 · SW2 MAC 0019.e8a1.0500 · SW3 MAC 0019.e8a1.2200. Which switch is the root?</p>
+          <div class="calc-field"><label for="c2">Root bridge</label><input id="c2" type="text" data-answer="SW2"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Compare priorities: all 32769 → tie.</li>
+              <li>Method 1 — compare MACs hex digit by digit from the left: 0019.e8a1 is the same for all. Next digit: SW1 <strong>1</strong>, SW2 <strong>0</strong>, SW3 <strong>2</strong> → 0 is lowest → <strong>SW2</strong>.</li>
+              <li>Method 2 — read the last 2 bytes as numbers: 0x1100 = 4352, 0x0500 = 1280, 0x2200 = 8704 → lowest is 1280 → <strong>SW2</strong> ✓.</li>
+            </ol>
+            <div class="box-trap"><p>The MAC only matters when priorities tie. If SW3 had priority 28672, SW3 would win regardless of its higher MAC.</p></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">3) Root ports and the blocked port. SW1 is the root. Links: SW1–SW2 1 Gbps, SW1–SW3 <strong>100 Mbps</strong>, SW2–SW4 1 Gbps, SW3–SW4 1 Gbps. Short costs. All switches use default priority; BIDs from lowest to highest are SW1 &lt; SW2 &lt; SW3 &lt; SW4.</p>
+          <svg viewBox="0 0 420 220" role="img" aria-label="Square topology SW1 SW2 SW3 SW4" style="max-width: 420px">
+            <g style="stroke: var(--muted); stroke-width: 3">
+              <line x1="90" y1="50" x2="330" y2="50"></line>
+              <line x1="60" y1="70" x2="60" y2="160"></line>
+              <line x1="360" y1="70" x2="360" y2="160"></line>
+              <line x1="90" y1="180" x2="330" y2="180"></line>
+            </g>
+            <g font-size="13" text-anchor="middle">
+              <rect x="20" y="30" width="80" height="40" rx="8" style="fill: var(--surface-3); stroke: var(--purple)"></rect><text x="60" y="55" font-weight="700">SW1 ★</text>
+              <rect x="320" y="30" width="80" height="40" rx="8" style="fill: var(--surface-3); stroke: var(--purple)"></rect><text x="360" y="55" font-weight="700">SW2</text>
+              <rect x="20" y="160" width="80" height="40" rx="8" style="fill: var(--surface-3); stroke: var(--purple)"></rect><text x="60" y="185" font-weight="700">SW3</text>
+              <rect x="320" y="160" width="80" height="40" rx="8" style="fill: var(--surface-3); stroke: var(--purple)"></rect><text x="360" y="185" font-weight="700">SW4</text>
+              <text x="210" y="42" font-size="11">1G (4)</text>
+              <text x="30" y="118" font-size="11" text-anchor="start">100M (19)</text>
+              <text x="368" y="118" font-size="11" text-anchor="start">1G (4)</text>
+              <text x="210" y="172" font-size="11">1G (4)</text>
+            </g>
+          </svg>
+          <div class="calc-field"><label for="c3a">SW4 root cost</label><input id="c3a" type="text" data-answer="8"></div>
+          <div class="calc-field"><label for="c3b">SW3 root cost</label><input id="c3b" type="text" data-answer="12"></div>
+          <div class="calc-field"><label for="c3c">SW3's root port leads to</label><input id="c3c" type="text" data-answer="SW4"></div>
+          <div class="calc-field"><label for="c3d">Which switch blocks a port?</label><input id="c3d" type="text" data-answer="SW3"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1 — sum every path to SW1:
+                <div class="table-wrap"><table class="compare-table">
+                  <thead><tr><th>Switch</th><th>Path</th><th>Cost</th><th>Best</th></tr></thead>
+                  <tbody>
+                    <tr><td>SW2</td><td>direct</td><td>4</td><td class="yes">4 ✓</td></tr>
+                    <tr><td>SW4</td><td>via SW2: 4 + 4</td><td>8</td><td class="yes">8 ✓</td></tr>
+                    <tr><td>SW4</td><td>via SW3: 4 + 19</td><td>23</td><td></td></tr>
+                    <tr><td>SW3</td><td>direct 100M</td><td>19</td><td></td></tr>
+                    <tr><td>SW3</td><td>via SW4 → SW2: 4 + 4 + 4</td><td>12</td><td class="yes">12 ✓</td></tr>
+                  </tbody>
+                </table></div>
+              </li>
+              <li>Method 2 — per switch: root cost = neighbor's advertised root cost + my port cost. SW2 advertises 4; SW4 = 4 + 4 = 8. SW4 advertises 8; SW3 via SW4 = 8 + 4 = 12 &lt; direct 0 + 19 = 19 ✓.</li>
+              <li>Root ports: SW2 → SW1, SW4 → SW2, <strong>SW3 → SW4</strong> (the slow direct link loses).</li>
+              <li>Designated ports per link: SW1–SW2 and SW1–SW3 → SW1 (root). SW2–SW4 → SW2 (cost 4 &lt; 8). SW3–SW4 → SW4 (cost 8 &lt; 12).</li>
+              <li>Leftover port: <strong>SW3's port to SW1</strong> → alternate, discarding.</li>
+            </ol>
+            <div class="box-trap"><p>A direct link to the root is NOT always the root port. Always add up the costs.</p></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">4) Tie-break on parallel links. SW2 has two 1 Gbps links to the root SW1: SW2 Gi0/1 ↔ SW1 Gi0/2 and SW2 Gi0/2 ↔ SW1 Gi0/1. All port priorities are 128. Which SW2 port becomes the root port?</p>
+          <div class="calc-field"><label for="c4">SW2 root port</label><input id="c4" type="text" data-answer="Gi0/2|G0/2|GigabitEthernet0/2"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Root cost: both 4 → tie.</li>
+              <li>Neighbor bridge ID: both BPDUs come from SW1 → tie.</li>
+              <li>Neighbor port ID: SW1 Gi0/1 = 128.25, SW1 Gi0/2 = 128.26 → lowest is 128.25 (SW1 Gi0/1).</li>
+              <li>SW1 Gi0/1 is cabled to <strong>SW2 Gi0/2</strong> → that is SW2's root port. SW2 Gi0/1 becomes alternate.</li>
+              <li>Check: SW2's OWN port numbers are never used in this tie-break — only the sender's. Using the wrong side would give Gi0/1, which is the trap answer.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">5) Classic 802.1D convergence. Default timers. How many seconds until a blocking port forwards after (a) a direct link failure and (b) an indirect failure (BPDUs just stop arriving)?</p>
+          <div class="calc-field"><label for="c5a">(a) seconds</label><input id="c5a" type="text" data-answer="30"></div>
+          <div class="calc-field"><label for="c5b">(b) seconds</label><input id="c5b" type="text" data-answer="50"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <div class="table-wrap"><table class="compare-table">
+              <thead><tr><th>Phase</th><th>(a) Direct</th><th>(b) Indirect</th></tr></thead>
+              <tbody>
+                <tr><td>Wait for stored BPDU to age out (max age)</td><td>0 (failure detected at once)</td><td>20</td></tr>
+                <tr><td>Listening (forward delay)</td><td>15</td><td>15</td></tr>
+                <tr><td>Learning (forward delay)</td><td>15</td><td>15</td></tr>
+                <tr><td><strong>Total</strong></td><td><strong>30</strong></td><td><strong>50</strong></td></tr>
+              </tbody>
+            </table></div>
+            <p>Check: 2 × forward delay = 30; max age + 2 × forward delay = 20 + 30 = 50 ✓. Rapid PVST+ avoids these waits with the proposal/agreement handshake.</p>
+          </details>
+        </div>
+
+        <h2 id="mini-lab">Mini lab (Packet Tracer)</h2>
+        <div class="mini-lab">
+          <div class="topology">
+            <svg viewBox="0 0 760 260" role="img" aria-label="Lab topology: SW1 SW2 SW3 triangle with PC1 on SW2 and PC2 on SW3">
+              <g style="stroke: var(--muted); stroke-width: 3">
+                <line x1="380" y1="70" x2="230" y2="160"></line>
+                <line x1="380" y1="70" x2="530" y2="160"></line>
+                <line x1="260" y1="180" x2="500" y2="180"></line>
+                <line x1="200" y1="200" x2="120" y2="225"></line>
+                <line x1="560" y1="200" x2="640" y2="225"></line>
+              </g>
+              <g font-size="13" text-anchor="middle">
+                <rect x="330" y="35" width="100" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="380" y="65" font-weight="700">SW1</text>
+                <rect x="170" y="155" width="100" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="220" y="185" font-weight="700">SW2</text>
+                <rect x="490" y="155" width="100" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="540" y="185" font-weight="700">SW3</text>
+                <rect x="40" y="210" width="110" height="40" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="95" y="235" font-size="11">PC1 .10.11</text>
+                <rect x="610" y="210" width="110" height="40" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="665" y="235" font-size="11">PC2 .10.12</text>
+                <text x="280" y="105" font-size="10">G0/1 — G0/1</text>
+                <text x="480" y="105" font-size="10">G0/2 — G0/1</text>
+                <text x="380" y="172" font-size="10">G0/2 — G0/2</text>
+                <text x="380" y="20" font-size="10">Root VLAN 10 · backup VLAN 20</text>
+                <text x="220" y="145" font-size="10">Root VLAN 20</text>
+              </g>
+            </svg>
+          </div>
+          <p class="small muted">Use three Catalyst 2960 switches. A copy of this lab for offline use: <a href="../labs/stp-mini-lab.md">labs/stp-mini-lab.md</a>.</p>
+          <div data-render="lab"></div>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <p class="muted small">Five modes: term → meaning, meaning → term, numbers, fill-the-blank and type-the-command (IOS abbreviations like <code>sh span vlan 10</code> are accepted). Your results are saved per card.</p>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="explain-configure">Explain vs configure</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Cisco expects you to EXPLAIN / INTERPRET</th><th>Cisco expects you to CONFIGURE / VERIFY</th></tr></thead>
+          <tbody>
+            <tr><td>Why loops happen; how the root is elected</td><td><code>spanning-tree mode rapid-pvst</code></td></tr>
+            <tr><td>Root / designated / alternate / backup roles and tie-breakers</td><td><code>spanning-tree vlan X root primary|secondary</code>, <code>priority</code></td></tr>
+            <tr><td>802.1D vs RSTP states, timers and link types</td><td><code>spanning-tree portfast</code>, <code>bpduguard enable</code></td></tr>
+            <tr><td>What PortFast, BPDU guard, BPDU filter, root guard and loop guard do</td><td><code>spanning-tree guard root|loop</code>, <code>errdisable recovery</code></td></tr>
+            <tr><td>Reading role/state/cost/port ID columns</td><td><code>show spanning-tree vlan X</code>, <code>summary</code>, <code>show interfaces status err-disabled</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Why students get it wrong</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>Highest priority becomes root</td><td>OSPF DR and HSRP use "highest wins"</td><td>STP: LOWEST bridge ID wins.</td></tr>
+            <tr><td>Lowest MAC beats lower priority</td><td>Comparing the wrong field first</td><td>Priority first; MAC only breaks ties.</td></tr>
+            <tr><td>Priority 32769 can be configured</td><td>Copying the displayed value</td><td>Configure multiples of 4096; the display adds the VLAN.</td></tr>
+            <tr><td>The direct link to the root is the root port</td><td>Counting hops, not cost</td><td>Add the costs; a slow direct link can lose.</td></tr>
+            <tr><td>Port-ID tie-break uses my own port</td><td>Looking at the local switch</td><td>Root port ties use the NEIGHBOR's bridge ID and port ID.</td></tr>
+            <tr><td>The root bridge has a root port</td><td>"Every switch has one"</td><td>Only non-root switches have a root port.</td></tr>
+            <tr><td>RSTP has a blocking state</td><td>IOS displays BLK</td><td>RSTP states: discarding, learning, forwarding.</td></tr>
+            <tr><td>PortFast disables STP</td><td>The port forwards at once</td><td>STP still runs; a received BPDU removes PortFast (or triggers BPDU guard).</td></tr>
+            <tr><td>BPDU guard and root guard do the same</td><td>Both "guard"</td><td>BPDU guard: any BPDU → err-disabled (manual recovery). Root guard: superior BPDU → root-inconsistent (auto recovery).</td></tr>
+            <tr><td>BPDU filter is a safe way to "quiet" a trunk</td><td>Sounds harmless</td><td>Interface BPDU filter disables STP on the port → loops.</td></tr>
+            <tr><td><code>root primary</code> always sets 24576</td><td>Not knowing the macro logic</td><td>If the current root is already lower, it sets 4096 below that root.</td></tr>
+            <tr><td>Alternate and backup are the same</td><td>Both are spare ports</td><td>Alternate = via another switch; backup = same switch, shared segment.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>Lowest bridge ID = root (priority + VLAN, then MAC). Priority steps of 4096.</li>
+          <li>Root port: lowest cost → neighbor BID → neighbor port ID. One designated port per link. Everything else discards.</li>
+          <li>Short costs 100 / 19 / 4 / 2. Always add up the path.</li>
+          <li>802.1D: 2 / 15 / 20 s timers, 30–50 s convergence. RSTP: discarding/learning/forwarding, ~1 s.</li>
+          <li>PortFast + BPDU guard on host ports; root guard where the root must never appear; loop guard against lost BPDUs.</li>
+          <li>Read <code>show spanning-tree vlan X</code>: Root ID vs Bridge ID, Role, Sts, Cost, Prio.Nbr, Type.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain STP in 3 sentences</strong> — say it out loud (or write it) before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>Switches exchange BPDUs and elect the switch with the lowest bridge ID (priority plus VLAN, then MAC) as the root bridge. Every other switch picks one root port with the lowest total cost to the root, every link gets one designated port, and all remaining ports are put into discarding so no loop can form. Rapid PVST+ runs one such tree per VLAN and converges in about a second, and features like PortFast, BPDU guard and root guard protect the tree from hosts and rogue switches.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <p class="muted small">Opens YouTube at the exact chapter.</p>
+        <div data-render="videos" data-objectives="2.5"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jeremy ends each video with his own quiz questions. They are not copied here; jump straight to them:</p>
+        <div data-render="video-quizzes" data-objectives="2.5"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <p class="muted small">Original exam-style questions. Every answer is saved for the analytics page.</p>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <p class="muted small">Exam-style exhibit questions. Read the output first, then answer.</p>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="print-columns">
+          <div class="table-wrap"><table class="compare-table">
+            <thead><tr><th colspan="2">STP in 30 seconds</th></tr></thead>
+            <tbody>
+              <tr><td>Root</td><td>Lowest BID: priority (+VLAN), then MAC</td></tr>
+              <tr><td>Priority</td><td>Default 32768 + VLAN · steps of 4096 · 0–61440</td></tr>
+              <tr><td>Root port</td><td>Cost → neighbor BID → neighbor port ID</td></tr>
+              <tr><td>Designated</td><td>One per link · all root-bridge ports</td></tr>
+              <tr><td>Costs (short)</td><td>10M 100 · 100M 19 · 1G 4 · 10G 2</td></tr>
+              <tr><td>802.1D</td><td>Blocking · Listening · Learning · Forwarding · hello 2 / fwd 15 / max age 20</td></tr>
+              <tr><td>RSTP</td><td>Discarding · Learning · Forwarding · roles root/desg/altn/backup</td></tr>
+              <tr><td>Link types</td><td>Edge · point-to-point · shared</td></tr>
+              <tr><td>Macros</td><td>root primary 24576 (or −4096) · root secondary 28672</td></tr>
+              <tr><td>PortFast</td><td>Host ports, forward immediately</td></tr>
+              <tr><td>BPDU guard</td><td>BPDU → err-disabled (manual recovery)</td></tr>
+              <tr><td>Root guard</td><td>Superior BPDU → root-inconsistent (auto)</td></tr>
+              <tr><td>Loop guard</td><td>BPDUs stop → loop-inconsistent (auto)</td></tr>
+              <tr><td>Verify</td><td><code>show spanning-tree vlan X</code> · <code>summary</code> · <code>show interfaces status err-disabled</code></td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <p class="no-print"><button type="button" class="btn btn-sm" onclick="window.print()">🖨 Print this page</button></p>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-1.13">1.13 Switching concepts</a></td><td>Flooding and MAC learning explain why loops are deadly</td></tr>
+            <tr><td><a href="../index.html#obj-2.2">2.2 Trunks</a></td><td>PVST+ runs one tree per VLAN carried on trunks</td></tr>
+            <tr><td><a href="../index.html#obj-2.4">2.4 EtherChannel</a></td><td>A bundle is one STP link — nothing blocks inside it</td></tr>
+            <tr><td><a href="../notes/ospf.html#term-dr">3.4 OSPF DR</a></td><td>Highest priority wins there; lowest wins in STP</td></tr>
+            <tr><td><a href="../index.html#obj-3.5">3.5 FHRP</a></td><td>Keep the STP root and the HSRP active router on the same switch</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <p class="muted small">Your error log for questions you got wrong in Boson ExSim-Max, Cisco Press OCG practice tests, Cisco U or Jeremy's quizzes. Mistakes logged here are counted on the analytics page.</p>
+        <div data-render="practice-log" data-objectives="2.5"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

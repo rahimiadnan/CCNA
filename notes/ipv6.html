@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IPv6 deep dive · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="ipv6">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D1 D3"></span> <span class="obj-id">1.8</span> <span class="obj-id">1.9</span> <span class="obj-id">3.3</span> IPv6 addressing, address types and static routing</p>
+          <h1>IPv6 — deep dive</h1>
+          <p class="meta">
+            <span>🔥 Your hard topic</span>
+            <span>⏱ ~75 min read + 30–40 min lab</span>
+            <span>Jeremy: Day 31–33 + labs</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-1.8">⬅ Objective 1.8 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>IPv6 addresses are 128 bits</strong>, written as 8 groups (hextets) of 4 hex digits. Shorten them by dropping leading zeros and using <code>::</code> once.</li>
+          <li><strong>LANs use /64:</strong> 64 bits of network prefix + 64 bits of interface ID.</li>
+          <li><strong>Know the address types by their start:</strong> 2/3 = global unicast, FD = unique local, FE80 = link-local, FF = multicast.</li>
+          <li><strong>No ARP, no broadcast.</strong> NDP (RS/RA/NS/NA) finds routers, prefixes and MAC addresses using multicast. Hosts can build their own address with SLAAC.</li>
+          <li><strong>Routers need <code>ipv6 unicast-routing</code>.</strong> Static routes work like IPv4; a link-local next hop needs the exit interface.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Two Domain 1 objectives (1.8 configure, 1.9 address types) plus IPv6 static routes in 3.3 (Domain 3, 25%).</td></tr>
+            <tr><td>Question types</td><td>Shorten/expand, identify the type, calculate EUI-64 and solicited-node addresses, pick the right static route, read <code>show ipv6</code> output.</td></tr>
+            <tr><td>Real life</td><td>IPv4 addresses ran out. Mobile networks and ISPs in Malaysia already deliver IPv6 to many homes and phones.</td></tr>
+            <tr><td>Links to other topics</td><td>Static routing (3.3), OSPFv3 multicast groups (3.4 contrast), DHCP vs SLAAC (4.3).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>The new version of IP with a far bigger address space: 2<sup>128</sup> addresses instead of 2<sup>32</sup>.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>The world ran out of IPv4 addresses. NAT is only a patch.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>Every interface has a link-local address automatically. A router advertises the LAN prefix; hosts add their own interface ID (SLAAC) or ask a DHCPv6 server. Neighbors are found with NDP multicast messages.</td></tr>
+            <tr><th scope="row">Real life?</th><td>Like moving from a 5-digit poskod to a full address with state, city, taman, street and unit — enough numbers for every house forever.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of addresses and deliveries in Malaysia: Pos Malaysia, condo blocks and unit numbers, Grab riders.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>IPv6 term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>Condo name + block (Block A, Residensi Damai)</td><td>/64 prefix</td><td>Everyone in the same block shares it.</td></tr>
+            <tr><td>Unit number (A-12-05)</td><td>Interface ID</td><td>Unique inside the block.</td></tr>
+            <tr><td>Calling your neighbour across the corridor by name</td><td>Link-local address</td><td>Works only on your floor (link); outsiders cannot use it.</td></tr>
+            <tr><td>A private estate road, not on public maps</td><td>Unique local (FD..)</td><td>Usable inside the company, not routed on the Internet.</td></tr>
+            <tr><td>Announcement over the condo PA system: "All residents…"</td><td>FF02::1 all-nodes multicast</td><td>Reaches everyone on the link, but IPv6 calls it multicast — there is no broadcast.</td></tr>
+            <tr><td>JMB notice board posting the block's address</td><td>Router Advertisement (RA)</td><td>The router tells everyone the prefix; you add your own unit number (SLAAC).</td></tr>
+            <tr><td>Shouting "Is anyone already using unit A-12-05?" before moving in</td><td>DAD</td><td>Check nobody else has the address first.</td></tr>
+            <tr><td>Grab rider asking only units ending in -05 on this floor "Are you A-12-05?"</td><td>NS to the solicited-node address</td><td>Only a few doors hear the question, not the whole block.</td></tr>
+            <tr><td>Making a unit number from your MyKad: split it, add "FFFE", flip one digit</td><td>Modified EUI-64</td><td>The interface ID is built from the MAC address with fixed rules.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3 id="key-terms">0. Key terms</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Hextet</strong></td><td>One group of 16 bits = 4 hex digits. An address has 8.</td></tr>
+            <tr><td><strong>Interface ID</strong></td><td>The host part of the address, normally the last 64 bits.</td></tr>
+            <tr id="term-slaac"><td><strong>SLAAC</strong></td><td>Stateless Address Autoconfiguration: the host takes the /64 prefix from an RA and creates its own interface ID, then runs DAD.</td></tr>
+            <tr id="term-eui64"><td><strong>Modified EUI-64</strong></td><td>Builds a 64-bit interface ID from a 48-bit MAC: split, insert FFFE, flip the 7th bit.</td></tr>
+            <tr><td><strong>NDP</strong></td><td>Neighbor Discovery Protocol (ICMPv6): RS, RA, NS, NA, Redirect. Replaces ARP and adds router discovery.</td></tr>
+            <tr><td><strong>DAD</strong></td><td>Duplicate Address Detection: an NS for your own tentative address; a reply means it is already taken.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>1. Address format, shortening and expanding</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Rule</th><th>Example</th></tr></thead>
+          <tbody>
+            <tr><td>Full form: 8 hextets × 4 hex digits</td><td><code>2001:0db8:0000:0000:0000:ff00:0042:8329</code></td></tr>
+            <tr><td>1. Drop leading zeros in each hextet</td><td><code>2001:db8:0:0:0:ff00:42:8329</code></td></tr>
+            <tr><td>2. Replace ONE run of all-zero hextets with <code>::</code></td><td><code>2001:db8::ff00:42:8329</code></td></tr>
+            <tr><td>Longest run wins; leftmost if two runs are equal</td><td><code>2001:db8:0:0:1:0:0:1</code> → <code>2001:db8::1:0:0:1</code></td></tr>
+            <tr><td>Do not use <code>::</code> for a single zero hextet (RFC 5952)</td><td><code>2001:db8:0:1:1:1:1:1</code> stays as it is</td></tr>
+            <tr><td>Use lowercase (RFC 5952); IOS displays uppercase — both are valid</td><td><code>2001:db8::1</code> = <code>2001:DB8::1</code></td></tr>
+            <tr><td>Expand: count the missing hextets and fill with 0000</td><td><code>2001:db8:a::12</code> → 4 hextets shown → 4 missing (see calculation 3)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>2. Prefix and subnetting</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Part</th><th>Typical bits</th><th>Example in 2001:db8:acad:1::10/64</th></tr></thead>
+          <tbody>
+            <tr><td>Global routing prefix (from the ISP)</td><td>/48</td><td><code>2001:db8:acad</code></td></tr>
+            <tr><td>Subnet ID (yours to choose)</td><td>16 bits (/48 → /64)</td><td><code>1</code> (0001)</td></tr>
+            <tr><td>Interface ID</td><td>64 bits</td><td><code>::10</code></td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>You receive</th><th>Subnet bits to /64</th><th>Number of /64s</th></tr></thead>
+          <tbody>
+            <tr><td>/48</td><td>16</td><td>2<sup>16</sup> = 65,536</td></tr>
+            <tr><td>/56</td><td>8</td><td>2<sup>8</sup> = 256</td></tr>
+            <tr><td>/60</td><td>4</td><td>2<sup>4</sup> = 16</td></tr>
+            <tr><td>/64</td><td>0</td><td>1</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>Each hex digit = 4 bits. A /64 boundary always falls after the 4th hextet, so the /64 network is simply "the first 4 hextets + ::".</p></div>
+
+        <h3>3. Address types (objective 1.9)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Type</th><th>Prefix</th><th>Starts with</th><th>Routed?</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>Global unicast</td><td>2000::/3</td><td>2 or 3</td><td class="yes">Internet</td><td>Public, like IPv4 public addresses</td></tr>
+            <tr><td>Unique local</td><td>FC00::/7</td><td>FD (in practice)</td><td class="yes">Inside the organisation only</td><td>Like 10.0.0.0/8; not routed on the Internet</td></tr>
+            <tr><td>Link-local</td><td>FE80::/10</td><td>FE80</td><td class="no">Never</td><td>Automatic on every IPv6 interface; NDP, routing protocol neighbors, next hops</td></tr>
+            <tr><td>Multicast</td><td>FF00::/8</td><td>FF</td><td>Depends on scope</td><td>One-to-many; replaces broadcast</td></tr>
+            <tr><td>Anycast</td><td>(any unicast range)</td><td>—</td><td class="yes">Yes</td><td>Same address on several devices → nearest one answers</td></tr>
+            <tr><td>Unspecified</td><td>::/128</td><td>::</td><td class="no">No</td><td>Source of a host with no address yet (e.g. during DAD)</td></tr>
+            <tr><td>Loopback</td><td>::1/128</td><td>::1</td><td class="no">No</td><td>Like 127.0.0.1</td></tr>
+            <tr><td>Documentation</td><td>2001:db8::/32</td><td>2001:db8</td><td class="no">No</td><td>Used in books and this note</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Well-known multicast</th><th>Group</th></tr></thead>
+          <tbody>
+            <tr><td>FF02::1</td><td>All nodes on the link</td></tr>
+            <tr><td>FF02::2</td><td>All routers on the link</td></tr>
+            <tr><td>FF02::5 / FF02::6</td><td>OSPFv3 all routers / DRs</td></tr>
+            <tr><td>FF02::9</td><td>RIPng routers</td></tr>
+            <tr><td>FF02::A</td><td>EIGRPv6 routers</td></tr>
+            <tr><td>FF02::1:2</td><td>All DHCPv6 servers and relay agents</td></tr>
+            <tr><td>FF02::1:FFxx:xxxx</td><td>Solicited-node (last 24 bits of a unicast address)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Scope (4th hex digit)</th><th>Prefix</th><th>Reaches</th></tr></thead>
+          <tbody>
+            <tr><td>1 Interface-local</td><td>FF01</td><td>The device itself</td></tr>
+            <tr><td>2 Link-local</td><td>FF02</td><td>The local link only</td></tr>
+            <tr><td>5 Site-local</td><td>FF05</td><td>A site (e.g. one campus)</td></tr>
+            <tr><td>8 Organisation-local</td><td>FF08</td><td>The whole organisation</td></tr>
+            <tr><td>E Global</td><td>FF0E</td><td>The Internet</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>4. Modified EUI-64</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Step</th><th>MAC 0011.2233.4455</th></tr></thead>
+          <tbody>
+            <tr><td>1. Split the MAC in half</td><td><code>001122</code> | <code>334455</code></td></tr>
+            <tr><td>2. Insert FFFE in the middle</td><td><code>0011:22FF:FE33:4455</code></td></tr>
+            <tr><td>3. Flip the 7th bit of the first byte (U/L bit, value 2)</td><td><code>00</code> = 0000 0000 → 0000 00<strong>1</strong>0 = <code>02</code></td></tr>
+            <tr><td>Result (interface ID)</td><td><code>0211:22FF:FE33:4455</code></td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Second hex digit of the MAC</th><th>Flip = </th></tr></thead>
+          <tbody>
+            <tr><td>0, 1, 4, 5, 8, 9, C, D</td><td>add 2 (0→2, 1→3, 4→6, 5→7, 8→A, 9→B, C→E, D→F)</td></tr>
+            <tr><td>2, 3, 6, 7, A, B, E, F</td><td>subtract 2 (2→0, 3→1, 6→4, 7→5, A→8, B→9, E→C, F→D)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>5. NDP, SLAAC and DHCPv6</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Message</th><th>ICMPv6 type</th><th>Sent to</th><th>Job</th></tr></thead>
+          <tbody>
+            <tr><td>Router Solicitation (RS)</td><td>133</td><td>FF02::2</td><td>"Routers, please tell me your prefix"</td></tr>
+            <tr><td>Router Advertisement (RA)</td><td>134</td><td>FF02::1 (or the asking host)</td><td>Prefix, prefix length, default gateway (router's link-local), M/O flags</td></tr>
+            <tr><td>Neighbor Solicitation (NS)</td><td>135</td><td>Solicited-node group of the target</td><td>"What is your MAC?" — and DAD</td></tr>
+            <tr><td>Neighbor Advertisement (NA)</td><td>136</td><td>The asker (or FF02::1)</td><td>"Here is my MAC"</td></tr>
+            <tr><td>Redirect</td><td>137</td><td>The host</td><td>"Use a better first-hop router"</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Method</th><th>Address from</th><th>DNS etc. from</th><th>RA flags</th></tr></thead>
+          <tbody>
+            <tr><td>SLAAC</td><td>RA prefix + own interface ID</td><td>RA (if supported)</td><td>M=0, O=0</td></tr>
+            <tr><td>Stateless DHCPv6</td><td>SLAAC</td><td>DHCPv6 server</td><td>M=0, O=1</td></tr>
+            <tr><td>Stateful DHCPv6</td><td>DHCPv6 server</td><td>DHCPv6 server</td><td>M=1</td></tr>
+          </tbody>
+        </table></div>
+
+        <div class="stepper" aria-label="SLAAC and DAD step by step">
+          <svg viewBox="0 0 700 260" role="img" aria-label="A PC and a router exchanging RS, RA and NS messages">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" style="fill: var(--yellow)"></path>
+              </marker>
+            </defs>
+            <g font-size="13" text-anchor="middle">
+              <rect x="30" y="40" width="140" height="70" rx="10" style="fill: var(--surface-3); stroke: var(--green); stroke-width: 2"></rect>
+              <text x="100" y="70" font-weight="700">PC1</text><text x="100" y="92" font-size="11">MAC 1A2B.3C4D.5E6F</text>
+              <rect x="530" y="40" width="140" height="70" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect>
+              <text x="600" y="70" font-weight="700">R1 G0/0</text><text x="600" y="92" font-size="11">2001:db8:1:1::1/64</text>
+            </g>
+            <line data-step="2" x1="180" y1="60" x2="520" y2="60" style="stroke: var(--yellow); stroke-width: 3" marker-end="url(#arrow)"></line>
+            <text data-step="2" x="350" y="52" text-anchor="middle" font-size="12">RS → FF02::2</text>
+            <line data-step="3" x1="520" y1="95" x2="180" y2="95" style="stroke: var(--yellow); stroke-width: 3" marker-end="url(#arrow)"></line>
+            <text data-step="3" x="350" y="88" text-anchor="middle" font-size="12">RA → FF02::1: prefix 2001:db8:1:1::/64</text>
+            <text data-step="1" x="100" y="140" text-anchor="middle" font-size="12">Link-local FE80::182B:3CFF:FE4D:5E6F</text>
+            <text data-step="4" x="100" y="165" text-anchor="middle" font-size="12">Tentative 2001:db8:1:1:182b:3cff:fe4d:5e6f</text>
+            <line data-step="5" x1="180" y1="200" x2="520" y2="200" style="stroke: var(--yellow); stroke-width: 3; stroke-dasharray: 6 4" marker-end="url(#arrow)"></line>
+            <text data-step="5" x="350" y="192" text-anchor="middle" font-size="12">DAD: NS → FF02::1:FF4D:5E6F (no reply = unique)</text>
+            <text data-step="6" x="350" y="240" text-anchor="middle" font-size="13" font-weight="700">✓ Address valid · gateway = R1's link-local</text>
+          </svg>
+          <ol class="stepper-steps">
+            <li><strong>Link-local first.</strong> PC1 builds its link-local address FE80:: + EUI-64 (or a random ID) and checks it with DAD. It can now talk on the link.</li>
+            <li><strong>Router Solicitation.</strong> PC1 sends an RS to FF02::2 (all routers): "Is there a router here?"</li>
+            <li><strong>Router Advertisement.</strong> R1 (with <code>ipv6 unicast-routing</code>) answers with an RA: prefix 2001:db8:1:1::/64, its link-local address as gateway, and the M/O flags (both 0 → SLAAC).</li>
+            <li><strong>Build the address.</strong> PC1 joins the prefix with its interface ID → 2001:db8:1:1:182b:3cff:fe4d:5e6f. It is "tentative" until DAD passes.</li>
+            <li><strong>DAD.</strong> PC1 sends an NS from :: to the solicited-node group of the tentative address (FF02::1:FF4D:5E6F). Nobody answers.</li>
+            <li><strong>Done.</strong> The address becomes valid. The default gateway is R1's LINK-LOCAL address (not 2001:db8:1:1::1).</li>
+          </ol>
+        </div>
+
+        <h3>6. IPv6 static routes (objective 3.3)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Route type</th><th>Example</th><th>Note</th></tr></thead>
+          <tbody>
+            <tr><td>Network route, global next hop</td><td><code>ipv6 route 2001:db8:2:2::/64 2001:db8:12::2</code></td><td>Recursive lookup to find the exit interface</td></tr>
+            <tr><td>Default route, link-local next hop</td><td><code>ipv6 route ::/0 g0/1 fe80::2</code></td><td>Exit interface REQUIRED with a link-local next hop</td></tr>
+            <tr><td>Exit interface only</td><td><code>ipv6 route 2001:db8:2:2::/64 s0/0/0</code></td><td>Only sensible on point-to-point (serial) links</td></tr>
+            <tr><td>Host route</td><td><code>ipv6 route 2001:db8:2:2::10/128 2001:db8:12::2</code></td><td>/128 = one address</td></tr>
+            <tr><td>Floating static</td><td><code>ipv6 route ::/0 2001:db8:13::3 200</code></td><td>AD at the end, higher than the primary route</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <h3>Configuration example</h3>
+        <div class="cli-block" data-title="R1">
+<pre>! G0/0 = LAN1 2001:db8:1:1::/64 · G0/1 = link to R2 2001:db8:12::/64
+R1(config)# ipv6 unicast-routing
+R1(config)# interface g0/0
+R1(config-if)# ipv6 address 2001:db8:1:1::1/64
+R1(config-if)# no shutdown
+R1(config-if)# interface g0/1
+R1(config-if)# ipv6 address 2001:db8:12::1/64
+R1(config-if)# ipv6 address fe80::1 link-local
+R1(config-if)# no shutdown
+R1(config-if)# exit
+R1(config)# ipv6 route ::/0 g0/1 fe80::2</pre>
+        </div>
+        <div class="cli-block" data-title="R2">
+<pre>! G0/1 = link to R1 · G0/0 = LAN2 2001:db8:2:2::/64 (EUI-64)
+R2(config)# ipv6 unicast-routing
+R2(config)# interface g0/1
+R2(config-if)# ipv6 address 2001:db8:12::2/64
+R2(config-if)# ipv6 address fe80::2 link-local
+R2(config-if)# no shutdown
+R2(config-if)# interface g0/0
+R2(config-if)# ipv6 address 2001:db8:2:2::/64 eui-64
+R2(config-if)# no shutdown
+R2(config-if)# exit
+R2(config)# ipv6 route 2001:db8:1:1::/64 2001:db8:12::1</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><code>ipv6 unicast-routing</code></td><td>Without it the router does not forward IPv6 or send RAs, so SLAAC hosts get no prefix.</td></tr>
+            <tr><td><code>ipv6 address fe80::1 link-local</code></td><td>Easy-to-read link-local next hops (fe80::1 / fe80::2) instead of long EUI-64 ones.</td></tr>
+            <tr><td><code>eui-64</code> on R2 G0/0</td><td>R2 builds its LAN2 interface ID from its MAC.</td></tr>
+            <tr><td><code>ipv6 route ::/0 g0/1 fe80::2</code></td><td>Default route to R2. fe80::2 exists only on the G0/1 link, so G0/1 must be named.</td></tr>
+            <tr><td><code>ipv6 route 2001:db8:1:1::/64 2001:db8:12::1</code></td><td>Return route so LAN2 can reply to LAN1.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Command reference</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h3>Reading <code>show ipv6 interface brief</code></h3>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show ipv6 interface brief
+GigabitEthernet0/0     [up/up]
+    FE80::211:22FF:FE33:4455
+    2001:DB8:1:1::1
+GigabitEthernet0/1     [up/up]
+    FE80::1
+    2001:DB8:12::1
+GigabitEthernet0/2     [administratively down/down]
+    unassigned</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Part</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>[up/up]</code></td><td>Layer 1 / Layer 2 status.</td></tr>
+            <tr><td><code>FE80::211:22FF:FE33:4455</code></td><td>Automatic link-local (EUI-64 of MAC 0011.2233.4455: 00 → 02, FFFE inserted).</td></tr>
+            <tr><td><code>FE80::1</code></td><td>Manually set link-local on G0/1.</td></tr>
+            <tr><td><code>2001:DB8:1:1::1</code></td><td>Global unicast address (prefix length is not shown here).</td></tr>
+            <tr><td><code>unassigned</code></td><td>IPv6 not enabled on G0/2.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Reading <code>show ipv6 interface g0/0</code></h3>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show ipv6 interface g0/0
+GigabitEthernet0/0 is up, line protocol is up
+  IPv6 is enabled, link-local address is FE80::211:22FF:FE33:4455
+  Global unicast address(es):
+    2001:DB8:1:1::1, subnet is 2001:DB8:1:1::/64
+  Joined group address(es):
+    FF02::1
+    FF02::2
+    FF02::1:FF00:1
+    FF02::1:FF33:4455
+  MTU is 1500 bytes
+  ND DAD is enabled, number of DAD attempts: 1
+  ND router advertisements are sent every 200 seconds
+  Hosts use stateless autoconfig for addresses.
+! (output trimmed)</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line</th><th>What it tells you</th></tr></thead>
+          <tbody>
+            <tr><td><code>subnet is 2001:DB8:1:1::/64</code></td><td>The prefix (and prefix length) of the global address.</td></tr>
+            <tr><td><code>FF02::1</code></td><td>All-nodes group — every IPv6 interface joins it.</td></tr>
+            <tr><td><code>FF02::2</code></td><td>All-routers group — joined because <code>ipv6 unicast-routing</code> is on.</td></tr>
+            <tr><td><code>FF02::1:FF00:1</code></td><td>Solicited-node group of 2001:DB8:1:1::1 (last 24 bits 00:0001).</td></tr>
+            <tr><td><code>FF02::1:FF33:4455</code></td><td>Solicited-node group of the link-local address (…FE33:4455).</td></tr>
+            <tr><td><code>ND DAD is enabled</code></td><td>DAD runs for every new address.</td></tr>
+            <tr><td><code>RAs are sent every 200 seconds</code>, <code>stateless autoconfig</code></td><td>This router advertises the prefix; hosts use SLAAC (M and O flags off).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Reading <code>show ipv6 route</code></h3>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show ipv6 route
+IPv6 Routing Table - default - 6 entries
+Codes: C - Connected, L - Local, S - Static, O - OSPF Intra ...
+S   ::/0 [1/0]
+     via FE80::2, GigabitEthernet0/1
+C   2001:DB8:1:1::/64 [0/0]
+     via GigabitEthernet0/0, directly connected
+L   2001:DB8:1:1::1/128 [0/0]
+     via GigabitEthernet0/0, receive
+C   2001:DB8:12::/64 [0/0]
+     via GigabitEthernet0/1, directly connected
+L   2001:DB8:12::1/128 [0/0]
+     via GigabitEthernet0/1, receive
+L   FF00::/8 [0/0]
+     via Null0, receive</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Entry</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>S ::/0 [1/0] via FE80::2, GigabitEthernet0/1</code></td><td>Static default route, AD 1, metric 0, link-local next hop with exit interface.</td></tr>
+            <tr><td><code>C … /64</code></td><td>Connected networks (from interface addresses).</td></tr>
+            <tr><td><code>L … /128</code></td><td>Local routes: the router's own addresses (like /32 in IPv4).</td></tr>
+            <tr><td><code>L FF00::/8 via Null0</code></td><td>Multicast is never forwarded as unicast — always present.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="troubleshooting">Troubleshooting flowchart: IPv6 ping fails?</h3>
+        <div class="flowchart">
+          <svg viewBox="0 0 760 640" role="img" aria-label="Flowchart: checks when an IPv6 ping fails">
+            <defs>
+              <marker id="fc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" style="fill: var(--muted)"></path>
+              </marker>
+            </defs>
+            <g font-size="14">
+              <g><rect x="20" y="20" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="43" font-weight="700">1. Interfaces up with the right /64?</text><text x="36" y="63" font-size="12">show ipv6 interface brief</text></g>
+              <g><rect x="20" y="98" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="121" font-weight="700">2. ipv6 unicast-routing on every router?</text><text x="36" y="141" font-size="12">show running-config | include unicast</text></g>
+              <g><rect x="20" y="176" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="199" font-weight="700">3. Host has an address in the LAN prefix + gateway?</text><text x="36" y="219" font-size="12">ipconfig / show ipv6 interface (RA sent?)</text></g>
+              <g><rect x="20" y="254" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="277" font-weight="700">4. Route to the destination on each hop?</text><text x="36" y="297" font-size="12">show ipv6 route (longest prefix)</text></g>
+              <g><rect x="20" y="332" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="355" font-weight="700">5. Next hop reachable / link-local + interface?</text><text x="36" y="375" font-size="12">show ipv6 neighbors</text></g>
+              <g><rect x="20" y="410" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="433" font-weight="700">6. Return route back to the source?</text><text x="36" y="453" font-size="12">show ipv6 route on the far router</text></g>
+              <g><rect x="20" y="488" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="511" font-weight="700">7. Address marked [DUP]?</text><text x="36" y="531" font-size="12">show ipv6 interface (DAD)</text></g>
+              <g><rect x="20" y="566" width="400" height="54" rx="8" style="fill: rgba(var(--green-rgb), .2); stroke: var(--green); stroke-width: 2"></rect><text x="36" y="598" font-weight="700">✓ Ping works</text></g>
+            </g>
+            <g font-size="13">
+              <g><rect x="480" y="20" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="43">no shutdown; fix the address</text><text x="494" y="62">/ prefix length</text></g>
+              <g><rect x="480" y="98" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="130"><tspan font-family="monospace">ipv6 unicast-routing</tspan></text></g>
+              <g><rect x="480" y="176" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="199">Router must send RAs; prefix</text><text x="494" y="218">must be /64 for SLAAC</text></g>
+              <g><rect x="480" y="254" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="277">Add / correct the static route</text><text x="494" y="296">(check every hextet)</text></g>
+              <g><rect x="480" y="332" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="355">Fix next hop; add exit interface</text><text x="494" y="374">for an FE80 next hop</text></g>
+              <g><rect x="480" y="410" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="442">Add the return route</text></g>
+              <g><rect x="480" y="488" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="520">Remove the duplicate address</text></g>
+            </g>
+            <g style="stroke: var(--muted); stroke-width: 2" marker-end="url(#fc-arrow)">
+              <line x1="220" y1="74" x2="220" y2="96"></line>
+              <line x1="220" y1="152" x2="220" y2="174"></line>
+              <line x1="220" y1="230" x2="220" y2="252"></line>
+              <line x1="220" y1="308" x2="220" y2="330"></line>
+              <line x1="220" y1="386" x2="220" y2="408"></line>
+              <line x1="220" y1="464" x2="220" y2="486"></line>
+              <line x1="220" y1="542" x2="220" y2="564"></line>
+              <line x1="420" y1="47" x2="478" y2="47"></line>
+              <line x1="420" y1="125" x2="478" y2="125"></line>
+              <line x1="420" y1="203" x2="478" y2="203"></line>
+              <line x1="420" y1="281" x2="478" y2="281"></line>
+              <line x1="420" y1="359" x2="478" y2="359"></line>
+              <line x1="420" y1="437" x2="478" y2="437"></line>
+              <line x1="420" y1="515" x2="478" y2="515"></line>
+            </g>
+            <g font-size="12" font-weight="700">
+              <text x="228" y="90">Yes</text><text x="430" y="40">No</text>
+              <text x="228" y="168">Yes</text><text x="430" y="118">No</text>
+              <text x="228" y="246">Yes</text><text x="430" y="196">No</text>
+              <text x="228" y="324">Yes</text><text x="430" y="274">No</text>
+              <text x="228" y="402">Yes</text><text x="430" y="352">No</text>
+              <text x="228" y="480">Yes</text><text x="430" y="430">No</text>
+              <text x="228" y="558">No</text><text x="430" y="508">Yes</text>
+            </g>
+          </svg>
+        </div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) Shorten <code>2001:0db8:0000:0000:0000:ff00:0042:8329</code> as much as possible (lowercase).</p>
+          <div class="calc-field"><label for="c1">Shortest form</label><input id="c1" type="text" data-answer="2001:db8::ff00:42:8329"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Drop leading zeros: 0db8 → db8, 0000 → 0, 0042 → 42 → <code>2001:db8:0:0:0:ff00:42:8329</code>.</li>
+              <li>Replace the run of three 0 hextets with <code>::</code> → <code>2001:db8::ff00:42:8329</code>.</li>
+              <li>Check by expanding back: 5 hextets shown → 3 missing → 2001:0db8:<strong>0000:0000:0000</strong>:ff00:0042:8329 ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) Shorten <code>2001:0db8:0000:0000:0001:0000:0000:0001</code> (two equal zero runs).</p>
+          <div class="calc-field"><label for="c2">Shortest form</label><input id="c2" type="text" data-answer="2001:db8::1:0:0:1"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Drop leading zeros → <code>2001:db8:0:0:1:0:0:1</code>.</li>
+              <li>Two runs of two zero hextets (positions 3–4 and 6–7). Equal length → use <code>::</code> on the LEFTMOST run.</li>
+              <li>Result: <code>2001:db8::1:0:0:1</code>. (<code>2001:db8:0:0:1::1</code> is also valid, but not the recommended RFC 5952 form.)</li>
+              <li>Check: 6 hextets shown → 2 missing → 2001:db8:<strong>0:0</strong>:1:0:0:1 ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">3) Expand <code>2001:db8:a::12</code> to the full 32-hex-digit form.</p>
+          <div class="calc-field"><label for="c3">Full form</label><input id="c3" type="text" data-answer="2001:0db8:000a:0000:0000:0000:0000:0012"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Hextets shown: 2001, db8, a, 12 → 4. Missing: 8 − 4 = <strong>4</strong> zero hextets where <code>::</code> is.</li>
+              <li>Pad each hextet to 4 digits: 2001, 0db8, 000a, 0012.</li>
+              <li>Result: <code>2001:0db8:000a:0000:0000:0000:0000:0012</code>.</li>
+              <li>Check: count digits = 8 × 4 = 32 ✓; shortening it again gives 2001:db8:a::12 ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">4) Modified EUI-64. MAC <code>1A2B.3C4D.5E6F</code>, command <code>ipv6 address 2001:db8:1:1::/64 eui-64</code>. Give the interface ID and the full address (lowercase).</p>
+          <div class="calc-field"><label for="c4a">Interface ID</label><input id="c4a" type="text" data-answer="182b:3cff:fe4d:5e6f"></div>
+          <div class="calc-field"><label for="c4b">Full address</label><input id="c4b" type="text" data-answer="2001:db8:1:1:182b:3cff:fe4d:5e6f"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Split the MAC: <code>1A2B3C</code> | <code>4D5E6F</code>.</li>
+              <li>Insert FFFE: <code>1A2B:3CFF:FE4D:5E6F</code>.</li>
+              <li>Flip the 7th bit of the first byte <code>1A</code>.</li>
+            </ol>
+            <div class="table-wrap"><table class="compare-table">
+              <thead><tr><th>Bit value</th><th>128</th><th>64</th><th>32</th><th>16</th><th>8</th><th>4</th><th>2 (7th bit)</th><th>1</th><th>Hex</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Before (1A)</th><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b1">1</span></td><td><span class="bw-bit b1">1</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b1">1</span></td><td><span class="bw-bit b0">0</span></td><td>1A = 16 + 8 + 2 = 26</td></tr>
+                <tr><th scope="row">After</th><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b1">1</span></td><td><span class="bw-bit b1">1</span></td><td><span class="bw-bit b0">0</span></td><td><span class="bw-bit b0 chg">0</span></td><td><span class="bw-bit b0">0</span></td><td>18 = 16 + 8 = 24</td></tr>
+              </tbody>
+            </table></div>
+            <ol start="4">
+              <li>Method 2 (hex table): second hex digit A is in the "subtract 2" group → A − 2 = 8 → <code>18</code> ✓ (same as binary).</li>
+              <li>Interface ID: <code>182b:3cff:fe4d:5e6f</code>. Full address: prefix + ID = <code>2001:db8:1:1:182b:3cff:fe4d:5e6f</code>.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">5) Solicited-node multicast address of <code>2001:db8:1:1:182b:3cff:fe4d:5e6f</code> (lowercase, shortest form).</p>
+          <div class="calc-field"><label for="c5">Solicited-node</label><input id="c5" type="text" data-answer="ff02::1:ff4d:5e6f"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Last 24 bits = last 6 hex digits: …fe<strong>4d</strong>:<strong>5e6f</strong> → <code>4d5e6f</code>.</li>
+              <li>Fixed part: <code>ff02::1:ff</code> (that is FF02:0:0:0:0:1:FF<em>xx</em>:<em>xxxx</em>).</li>
+              <li>Combine: <code>ff02::1:ff4d:5e6f</code>.</li>
+              <li>Check by bits: 24 bits = 6 hex digits × 4 ✓; the 7th hextet is FF + the first 2 of the 6 digits (ff4d) and the 8th hextet the last 4 (5e6f) ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">6) Prefix maths. (a) How many /64 subnets fit in a /56? (b) Which /64 contains <code>2001:db8:acad:1:abcd::5</code>?</p>
+          <div class="calc-field"><label for="c6a">(a) /64 subnets</label><input id="c6a" type="text" data-answer="256"></div>
+          <div class="calc-field"><label for="c6b">(b) /64 network</label><input id="c6b" type="text" data-answer="2001:db8:acad:1::/64|2001:db8:acad:1::"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>(a) Method 1: 64 − 56 = 8 subnet bits → 2<sup>8</sup> = <strong>256</strong>. Method 2: 8 bits = 2 hex digits → subnet IDs 00 to ff = 16 × 16 = 256 ✓.</li>
+              <li>(b) /64 = the first 4 hextets. Expand: 2001:0db8:acad:0001:abcd:0000:0000:0005 → keep <code>2001:db8:acad:1</code>, set the rest to 0 → <strong>2001:db8:acad:1::/64</strong>.</li>
+              <li>Check (b) by bits: 4 hextets × 16 = 64 bits = the prefix length ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <h2 id="mini-lab">Mini lab (Packet Tracer)</h2>
+        <div class="mini-lab">
+          <div class="topology">
+            <svg viewBox="0 0 760 220" role="img" aria-label="Lab topology: PC1 - R1 - R2 - PC2, R2 loopback">
+              <g style="stroke: var(--muted); stroke-width: 3">
+                <line x1="150" y1="150" x2="250" y2="90"></line>
+                <line x1="310" y1="90" x2="450" y2="90"></line>
+                <line x1="510" y1="90" x2="610" y2="150"></line>
+              </g>
+              <g font-size="13" text-anchor="middle">
+                <rect x="40" y="150" width="130" height="44" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="105" y="170" font-weight="700">PC1</text><text x="105" y="186" font-size="11">SLAAC</text>
+                <rect x="250" y="65" width="60" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="280" y="95" font-weight="700">R1</text>
+                <rect x="450" y="65" width="60" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="480" y="95" font-weight="700">R2</text>
+                <rect x="590" y="150" width="130" height="44" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="655" y="170" font-weight="700">PC2</text><text x="655" y="186" font-size="11">SLAAC</text>
+                <text x="380" y="78" font-size="11">2001:db8:12::/64</text>
+                <text x="380" y="110" font-size="10">fe80::1 G0/1 — G0/1 fe80::2</text>
+                <text x="140" y="120" font-size="10">G0/0 2001:db8:1:1::1</text>
+                <text x="625" y="120" font-size="10">G0/0 2001:db8:2:2::/64 eui-64</text>
+                <text x="480" y="45" font-size="10">Lo0 2001:db8:ffff::1/128</text>
+              </g>
+            </svg>
+          </div>
+          <p class="small muted">Use ISR 2911 routers and any switches for the LANs. A copy of this lab for offline use: <a href="../labs/ipv6-mini-lab.md">labs/ipv6-mini-lab.md</a>.</p>
+          <div data-render="lab"></div>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <p class="muted small">Five modes: term → meaning, meaning → term, numbers, fill-the-blank and type-the-command (IOS abbreviations like <code>sh ipv6 int br</code> are accepted). Your results are saved per card.</p>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="explain-configure">Explain vs configure</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Cisco expects you to EXPLAIN / DESCRIBE</th><th>Cisco expects you to CONFIGURE / VERIFY</th></tr></thead>
+          <tbody>
+            <tr><td>Address types: global, unique local, link-local, anycast, multicast, EUI-64 (1.9)</td><td><code>ipv6 address … /64</code>, <code>eui-64</code>, <code>link-local</code>, <code>autoconfig</code> (1.8)</td></tr>
+            <tr><td>Shortening rules and prefix structure</td><td><code>ipv6 unicast-routing</code></td></tr>
+            <tr><td>NDP messages, SLAAC, DAD, solicited-node</td><td><code>ipv6 route</code> network / default / host / floating (3.3)</td></tr>
+            <tr><td>SLAAC vs stateless vs stateful DHCPv6</td><td><code>show ipv6 interface [brief]</code>, <code>show ipv6 route</code>, <code>show ipv6 neighbors</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Why students get it wrong</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>Using <code>::</code> twice</td><td>Shortening every zero run</td><td>Only once per address.</td></tr>
+            <tr><td>Dropping trailing zeros (<code>ff00</code> → <code>ff</code>)</td><td>Over-shortening</td><td>Only LEADING zeros in a hextet may be dropped.</td></tr>
+            <tr><td>EUI-64 without the bit flip</td><td>Forgetting step 3</td><td>Always flip the 7th bit: 00 → 02, 1A → 18.</td></tr>
+            <tr><td>FFFE appended at the end</td><td>Wrong position</td><td>FFFE goes in the MIDDLE of the MAC.</td></tr>
+            <tr><td>FE80 = unique local</td><td>Both are "private"</td><td>FE80::/10 link-local (never routed); FC00::/7 unique local (routed internally).</td></tr>
+            <tr><td>IPv6 has broadcasts</td><td>IPv4 habit</td><td>No broadcast — multicast (FF02::1 etc.) instead.</td></tr>
+            <tr><td>Router routes IPv6 by default</td><td>Interfaces have addresses</td><td><code>ipv6 unicast-routing</code> must be enabled.</td></tr>
+            <tr><td>Link-local next hop without interface</td><td>Copying IPv4 syntax</td><td>IOS rejects it: name the exit interface.</td></tr>
+            <tr><td>Default gateway is the router's global address</td><td>IPv4 habit</td><td>SLAAC hosts use the router's LINK-LOCAL address as gateway.</td></tr>
+            <tr><td>Solicited-node uses the last 16 bits</td><td>Copying one hextet</td><td>Last 24 bits = last 6 hex digits.</td></tr>
+            <tr><td>/48 gives 256 subnets</td><td>Mixing /48 and /56</td><td>/48 → 65,536 /64s; /56 → 256.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>128 bits, 8 hextets; drop leading zeros and use <code>::</code> once (longest run, leftmost on tie).</li>
+          <li>/64 per LAN; /48 → 65,536 subnets, /56 → 256.</li>
+          <li>2/3 global · FD unique local · FE80 link-local · FF multicast · ::1 loopback · :: unspecified.</li>
+          <li>EUI-64: split, FFFE, flip the 7th bit. Solicited-node: FF02::1:FF + last 24 bits.</li>
+          <li>NDP: RS 133, RA 134, NS 135, NA 136. SLAAC = RA prefix + own ID + DAD.</li>
+          <li><code>ipv6 unicast-routing</code>; link-local next hops need the exit interface.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain IPv6 addressing in 3 sentences</strong> — say it out loud (or write it) before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>An IPv6 address is 128 bits written as eight hex hextets, usually split into a /64 prefix that identifies the LAN and a 64-bit interface ID that identifies the host, and it can be shortened by dropping leading zeros and replacing one run of zero hextets with a double colon. Every interface automatically has a link-local FE80 address, and hosts can get a global address with SLAAC by taking the prefix from a router advertisement and building their own interface ID with EUI-64 or a random number, then checking it with duplicate address detection. IPv6 has no broadcast or ARP; NDP uses multicast messages such as neighbor solicitations to the solicited-node address to find MAC addresses and routers.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <p class="muted small">Opens YouTube at the exact chapter.</p>
+        <div data-render="videos" data-objectives="1.8 1.9 3.3"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jeremy ends each video with his own quiz questions. They are not copied here; jump straight to them:</p>
+        <div data-render="video-quizzes" data-objectives="1.8 1.9"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <p class="muted small">Original exam-style questions. Every answer is saved for the analytics page.</p>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <p class="muted small">Exam-style exhibit questions. Read the output first, then answer.</p>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="print-columns">
+          <div class="table-wrap"><table class="compare-table">
+            <thead><tr><th colspan="2">IPv6 in 30 seconds</th></tr></thead>
+            <tbody>
+              <tr><td>Format</td><td>128 bits · 8 hextets · drop leading 0s · <code>::</code> once</td></tr>
+              <tr><td>LAN prefix</td><td>/64 · /48 → 65,536 subnets · /56 → 256</td></tr>
+              <tr><td>Global unicast</td><td>2000::/3</td></tr>
+              <tr><td>Unique local</td><td>FC00::/7 (FD..)</td></tr>
+              <tr><td>Link-local</td><td>FE80::/10 (automatic, never routed)</td></tr>
+              <tr><td>Multicast</td><td>FF00::/8 · FF02::1 nodes · FF02::2 routers · FF02::5/6 OSPFv3 · FF02::A EIGRP · FF02::1:2 DHCPv6</td></tr>
+              <tr><td>Special</td><td>::1 loopback · :: unspecified · 2001:db8::/32 docs</td></tr>
+              <tr><td>EUI-64</td><td>Split · insert FFFE · flip 7th bit</td></tr>
+              <tr><td>Solicited-node</td><td>FF02::1:FF + last 24 bits</td></tr>
+              <tr><td>NDP</td><td>RS 133 · RA 134 · NS 135 · NA 136 · Redirect 137</td></tr>
+              <tr><td>Address assignment</td><td>SLAAC (M0 O0) · stateless DHCPv6 (O1) · stateful (M1)</td></tr>
+              <tr><td>Routing on</td><td><code>ipv6 unicast-routing</code></td></tr>
+              <tr><td>Static routes</td><td><code>ipv6 route ::/0 g0/1 fe80::2</code> · AD at the end for floating</td></tr>
+              <tr><td>Verify</td><td><code>show ipv6 interface brief</code> · <code>show ipv6 route</code> · <code>show ipv6 neighbors</code></td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <p class="no-print"><button type="button" class="btn btn-sm" onclick="window.print()">🖨 Print this page</button></p>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-1.6">1.6 IPv4 addressing</a></td><td>Same prefix logic; compare /24 with /64</td></tr>
+            <tr><td><a href="../index.html#obj-3.3">3.3 Static routing</a></td><td>IPv4 and IPv6 static routes follow the same rules</td></tr>
+            <tr><td><a href="../notes/ospf.html#term-ospf">3.4 OSPF</a></td><td>OSPFv3 uses FF02::5/6 and link-local neighbor addresses</td></tr>
+            <tr><td><a href="../index.html#obj-4.3">4.3 DHCP</a></td><td>DHCPv4 DORA vs SLAAC / DHCPv6</td></tr>
+            <tr><td><a href="../index.html#obj-1.10">1.10 Client OS IP settings</a></td><td>Checking IPv6 addresses with <code>ipconfig</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <p class="muted small">Your error log for questions you got wrong in Boson ExSim-Max, Cisco Press OCG practice tests, Cisco U or Jeremy's quizzes. Mistakes logged here are counted on the analytics page.</p>
+        <div data-render="practice-log" data-objectives="1.8 1.9 3.3"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EtherChannel + CDP/LLDP · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="etherchannel">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D2"></span> <span class="obj-id">2.3</span> <span class="obj-id">2.4</span> Layer 2 discovery protocols and (Layer 2/Layer 3) EtherChannel</p>
+          <h1>EtherChannel (LACP/PAgP) + CDP/LLDP</h1>
+          <p class="meta">
+            <span>📗 Revision note (light)</span>
+            <span>⏱ ~35 min read</span>
+            <span>Jeremy: Day 23, 36 + labs</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-2.4">⬅ Objective 2.4 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>CDP</strong> (Cisco, on by default, 60/180 s) and <strong>LLDP</strong> (IEEE 802.1AB, off by default, 30/120 s) show directly connected neighbours.</li>
+          <li><strong>EtherChannel</strong> bundles up to 8 links into one Port-channel: more bandwidth, redundancy, and STP doesn't block members.</li>
+          <li><strong>Negotiation:</strong> LACP active/passive, PAgP desirable/auto, or static <code>on</code>. At least one side must start; <code>on</code> works only with <code>on</code>.</li>
+          <li><strong>Members must match</strong> (speed, duplex, mode, VLANs) or they are suspended.</li>
+          <li><strong>Load balancing is per flow</strong>, chosen by a hash. Verify with <code>show etherchannel summary</code>.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Two "configure and verify" objectives in Domain 2 (20%). EtherChannel appears in almost every switch topology.</td></tr>
+            <tr><td>Question types</td><td>Mode combinations, mismatch symptoms, summary flags, CDP output reading, CDP vs LLDP defaults.</td></tr>
+            <tr><td>Goal</td><td>Build an LACP channel from memory and decode every flag in the summary output.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>CDP/LLDP: devices introduce themselves to neighbours. EtherChannel: several cables act as one.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>Discovery maps and troubleshoots the network. EtherChannel adds bandwidth without STP blocking the extra cables.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>Discovery protocols send periodic Layer 2 multicasts. EtherChannel negotiates (LACP/PAgP) and hashes each flow onto one member link.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of the PLUS highway and neighbours in a taman.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>Networking term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>New neighbour knocking to introduce themselves every hour</td><td>CDP/LLDP advertisement</td><td>Only direct neighbours hear it; it repeats on a timer.</td></tr>
+            <tr><td>Forgetting a neighbour who hasn't visited in 3 hours</td><td>Holdtime</td><td>No update before holdtime → entry removed.</td></tr>
+            <tr><td>Several lanes of the highway counted as one road</td><td>EtherChannel</td><td>More capacity, one route (STP sees one link).</td></tr>
+            <tr><td>Your car stays in one lane for the whole trip</td><td>Per-flow load balancing</td><td>One conversation never spreads across lanes.</td></tr>
+            <tr><td>Both toll operators must agree to open the lanes</td><td>LACP/PAgP negotiation</td><td>At least one side must ask (active/desirable).</td></tr>
+            <tr><td>A lane with a different speed limit is closed</td><td>Suspended member</td><td>All lanes must have the same rules.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3>1. CDP vs LLDP (objective 2.3)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Item</th><th id="term-cdp">CDP</th><th id="term-lldp">LLDP</th></tr></thead>
+          <tbody>
+            <tr><td>Standard</td><td>Cisco proprietary</td><td>IEEE 802.1AB</td></tr>
+            <tr><td>Default on Cisco IOS</td><td>Enabled</td><td>Disabled</td></tr>
+            <tr><td>Update timer / holdtime</td><td>60 s / 180 s</td><td>30 s / 120 s (reinit 2 s)</td></tr>
+            <tr><td>Global on/off</td><td><code>cdp run</code> / <code>no cdp run</code></td><td><code>lldp run</code> / <code>no lldp run</code></td></tr>
+            <tr><td>Per interface</td><td><code>cdp enable</code></td><td><code>lldp transmit</code> + <code>lldp receive</code></td></tr>
+            <tr><td>Neighbours</td><td><code>show cdp neighbors [detail]</code></td><td><code>show lldp neighbors [detail]</code></td></tr>
+            <tr><td>Layer</td><td colspan="2">Layer 2 multicast — only directly connected devices, works even without IP addresses</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>2. EtherChannel negotiation (objective 2.4)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-lacp">SW1 \ SW2</th><th>active</th><th>passive</th><th>desirable</th><th>auto</th><th>on</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">active (LACP)</th><td>✔</td><td>✔</td><td>✗</td><td>✗</td><td>✗</td></tr>
+            <tr><th scope="row">passive (LACP)</th><td>✔</td><td>✗</td><td>✗</td><td>✗</td><td>✗</td></tr>
+            <tr><th scope="row" id="term-pagp">desirable (PAgP)</th><td>✗</td><td>✗</td><td>✔</td><td>✔</td><td>✗</td></tr>
+            <tr><th scope="row">auto (PAgP)</th><td>✗</td><td>✗</td><td>✔</td><td>✗</td><td>✗</td></tr>
+            <tr><th scope="row">on (static)</th><td>✗</td><td>✗</td><td>✗</td><td>✗</td><td>✔</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>3. Member rules and load balancing</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-etherchannel">Item</th><th>Fact</th></tr></thead>
+          <tbody>
+            <tr><td>Members</td><td>Up to 8 active (LACP: + 8 standby). Usually 2, 4 or 8 for even hashing.</td></tr>
+            <tr><td>Must match</td><td>Speed, duplex, switchport mode, access VLAN / trunk allowed + native VLANs, Layer 2 vs Layer 3.</td></tr>
+            <tr><td>Configure</td><td>Change settings on <code>interface port-channel N</code> — they are copied to members.</td></tr>
+            <tr><td>Load balancing</td><td>Per flow, hash of src/dst MAC, IP or port. Global: <code>port-channel load-balance src-dst-ip</code>.</td></tr>
+            <tr><td>STP</td><td>One logical port with one cost; no member is blocked.</td></tr>
+            <tr><td>Layer 3</td><td><code>no switchport</code> on members, IP on <code>interface port-channel N</code>.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <p>Topology: SW1 Gi0/1–2 ↔ SW2 Gi0/1–2, LACP, trunk carrying VLANs 10,20 with native VLAN 99. DSW1–DSW2 use a Layer 3 channel on Gi1/0/1–2, 10.0.12.0/30.</p>
+        <div class="cli-block" data-title="SW1">
+<pre>SW1(config)# interface range gi0/1 - 2
+SW1(config-if-range)# channel-group 1 mode active
+Creating a port-channel interface Port-channel 1
+SW1(config-if-range)# interface port-channel 1
+SW1(config-if)# switchport mode trunk
+SW1(config-if)# switchport trunk native vlan 99
+SW1(config-if)# switchport trunk allowed vlan 10,20,99
+SW1(config-if)# exit
+SW1(config)# port-channel load-balance src-dst-ip</pre>
+        </div>
+        <div class="cli-block" data-title="SW2">
+<pre>SW2(config)# interface range gi0/1 - 2
+SW2(config-if-range)# channel-group 1 mode passive
+SW2(config-if-range)# interface port-channel 1
+SW2(config-if)# switchport mode trunk
+SW2(config-if)# switchport trunk native vlan 99
+SW2(config-if)# switchport trunk allowed vlan 10,20,99</pre>
+        </div>
+        <div class="cli-block" data-title="DSW1">
+<pre>DSW1(config)# interface range g1/0/1 - 2
+DSW1(config-if-range)# no switchport
+DSW1(config-if-range)# channel-group 2 mode active
+DSW1(config-if-range)# interface port-channel 2
+DSW1(config-if)# no switchport
+DSW1(config-if)# ip address 10.0.12.1 255.255.255.252
+! DSW2: same, with 10.0.12.2 255.255.255.252</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h3>Annotated show output</h3>
+        <div class="cli-block" data-title="SW1" data-copy="all">
+<pre>SW1# show etherchannel summary
+Flags:  D - down        P - bundled in port-channel
+        I - stand-alone s - suspended
+        R - Layer3      S - Layer2
+        U - in use
+Number of channel-groups in use: 1
+Number of aggregators:           1
+
+Group  Port-channel  Protocol    Ports
+------+-------------+-----------+-----------------------------------------------
+1      Po1(SU)         LACP      Gi0/1(P)    Gi0/2(P)</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>What to notice</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>Po1(SU)</td><td>Layer 2 channel, in use — healthy. (Layer 3 would be RU.)</td></tr>
+            <tr><td>Protocol LACP</td><td>Negotiated with LACP; <code>-</code> means static <code>on</code>.</td></tr>
+            <tr><td>Gi0/1(P) Gi0/2(P)</td><td>Both bundled. Watch for (I) no partner, (s) mismatch, (D) down.</td></tr>
+            <tr><td>Po1(SD)</td><td>(not shown) Channel down: no member bundled — check modes on both ends.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) OSPF with <code>auto-cost reference-bandwidth 100000</code> (100 Gbps). What is the OSPF cost of a Port-channel of 2 × 1 Gbps links?</p>
+          <div class="calc-field"><label for="c1">Cost</label><input id="c1" type="text" data-answer="50"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: Port-channel bandwidth = 2 × 1,000 Mbps = 2,000 Mbps → 100,000 ÷ 2,000 = <strong>50</strong>.</li>
+              <li>Method 2: one member alone = 100,000 ÷ 1,000 = 100; doubling the bandwidth halves the cost → 100 ÷ 2 = <strong>50</strong> ✓. (With the default 100 Mbps reference, both a 1 Gbps link and the bundle would be cost 1.)</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) At default CDP timers, how many consecutive CDP advertisements can be missed before the neighbour entry expires?</p>
+          <div class="calc-field"><label for="c2">Advertisements</label><input id="c2" type="text" data-answer="3|three"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: holdtime ÷ timer = 180 ÷ 60 = <strong>3</strong>.</li>
+              <li>Method 2 — timeline: updates due at 60, 120 and 180 s; when the 3rd one is missed, the 180 s holdtime has run out → <strong>3</strong> ✓. (LLDP: 120 ÷ 30 = 4.)</li>
+            </ol>
+          </details>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>"LLDP is on by default"</td><td>Off on Cisco IOS — <code>lldp run</code>.</td></tr>
+            <tr><td>Local Intrf is the neighbour's port</td><td>Local Intrf = mine; Port ID = theirs.</td></tr>
+            <tr><td>passive + passive or auto + auto</td><td>No channel: nobody starts.</td></tr>
+            <tr><td><code>on</code> + <code>active</code></td><td>No channel: on never negotiates.</td></tr>
+            <tr><td>Mixing LACP and PAgP</td><td>Never forms.</td></tr>
+            <tr><td>One flow uses all members</td><td>Per-flow hashing: one flow = one link.</td></tr>
+            <tr><td>IP on member ports of an L3 channel</td><td>IP goes on <code>interface port-channel</code>.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>CDP: Cisco, on, 60/180. LLDP: IEEE, off, 30/120.</li>
+          <li>LACP active/passive, PAgP desirable/auto, static on — one side must start; on only with on.</li>
+          <li>Members must match; configure on the Port-channel.</li>
+          <li>Per-flow hashing; STP sees one link.</li>
+          <li>Healthy: Po (SU/RU), members (P).</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain why two parallel links without EtherChannel give no extra bandwidth</strong> before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>Two parallel links between switches form a Layer 2 loop, so spanning tree blocks one of them and all traffic uses the other. With EtherChannel the two ports are bundled into one logical Port-channel, which STP treats as a single link, so neither is blocked. Flows are then spread across both members by a hash, so the total bandwidth doubles even though each individual flow still uses only one link.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <div data-render="videos" data-objectives="2.3 2.4"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jump straight to Jeremy's own quiz chapters:</p>
+        <div data-render="video-quizzes" data-objectives="2.3 2.4"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th colspan="2">EtherChannel + discovery in 30 seconds</th></tr></thead>
+          <tbody>
+            <tr><td>CDP</td><td>Cisco · on · 60/180 · <code>cdp run</code> / <code>cdp enable</code> · <code>show cdp neighbors detail</code></td></tr>
+            <tr><td>LLDP</td><td>802.1AB · off · 30/120 · <code>lldp run</code> / <code>lldp transmit|receive</code></td></tr>
+            <tr><td>Modes</td><td>LACP active/passive · PAgP desirable/auto · on (static)</td></tr>
+            <tr><td>Forms</td><td>active+active/passive · desirable+desirable/auto · on+on</td></tr>
+            <tr><td>Config</td><td><code>channel-group N mode X</code> on members · settings on <code>interface port-channel N</code></td></tr>
+            <tr><td>L3</td><td><code>no switchport</code> on members and Po · IP on Po</td></tr>
+            <tr><td>Verify</td><td><code>show etherchannel summary</code> (SU/RU, P, I, s, D) · <code>show etherchannel load-balance</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-2.2">2.2 Trunks</a></td><td>Port-channels are usually trunks</td></tr>
+            <tr><td><a href="../index.html#obj-2.5">2.5 STP</a></td><td>STP treats the bundle as one port</td></tr>
+            <tr><td><a href="../index.html#obj-2.7">2.7 WLC LAG</a></td><td>WLCs need static <code>mode on</code></td></tr>
+            <tr><td><a href="../notes/ospf.html#term-reference-bandwidth">3.4 OSPF cost</a></td><td>Port-channel bandwidth changes the cost</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <div data-render="practice-log" data-objectives="2.3 2.4"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

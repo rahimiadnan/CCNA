@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Device management · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="device-mgmt">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D2 D4"></span> <span class="obj-id">2.8</span> <span class="obj-id">4.8</span> <span class="obj-id">4.9</span> Device management access, SSH and TFTP/FTP</p>
+          <h1>Device management: console, Telnet/SSH, HTTP(S), TFTP/FTP</h1>
+          <p class="meta">
+            <span>📗 Revision note (light)</span>
+            <span>⏱ ~35 min read</span>
+            <span>Jeremy: Day 4, 42, 43 + labs</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-4.8">⬅ Objective 4.8 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>Console</strong> (9600 8N1) is out-of-band and always works. Remote access uses VTY lines over IP.</li>
+          <li><strong>Telnet</strong> TCP 23 = cleartext; <strong>SSH</strong> TCP 22 = encrypted. <strong>HTTP</strong> 80 vs <strong>HTTPS</strong> 443 for the GUI.</li>
+          <li><strong>SSH setup:</strong> hostname, domain name, RSA key, version 2, local user, VTY <code>login local</code> + <code>transport input ssh</code>.</li>
+          <li><strong>Layer 2 switch</strong> management: SVI + <code>ip default-gateway</code>. Restrict logins with <code>access-class</code>.</li>
+          <li><strong>TFTP</strong> UDP 69, no login. <strong>FTP</strong> TCP 21/20, login, directory listing. Both cleartext.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>4.8 SSH is a "configure" objective and appears in many lab-style questions; 2.8 and 4.9 are frequent single-fact questions.</td></tr>
+            <tr><td>Question types</td><td>Ports, SSH prerequisites, <code>show ip ssh</code> output, access-class vs access-group, TFTP vs FTP features.</td></tr>
+            <tr><td>Goal</td><td>Configure SSH from a blank router in under 2 minutes.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>The ways admins reach a device's CLI or GUI, and how files (IOS images, configs) move to and from it.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>Nobody can stand next to every device. Remote access must be secure because it gives full control.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>Console cable locally; SSH over IP to VTY lines remotely; TFTP/FTP to copy files to flash.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of managing a condo unit you rent out.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>Term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>Going to the unit yourself with the key</td><td>Console</td><td>Works even if the phone line (network) is down.</td></tr>
+            <tr><td>Shouting instructions across the corridor</td><td>Telnet</td><td>Everyone nearby hears your password.</td></tr>
+            <tr><td>Encrypted WhatsApp call to the caretaker</td><td>SSH</td><td>Same control, nobody can listen in.</td></tr>
+            <tr><td>Guard list of who may call the caretaker</td><td>access-class</td><td>Only approved sources may connect.</td></tr>
+            <tr><td>Leaving a parcel at the guardhouse, no ID needed</td><td>TFTP</td><td>Simple, no login.</td></tr>
+            <tr><td>Pos Laju counter: show ID, choose services, track</td><td>FTP</td><td>Login and more features.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3>1. Management access methods (2.8)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Method</th><th>Transport</th><th>Secure?</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr id="term-console"><td>Console</td><td>Serial (rollover/USB), 9600 8N1</td><td>Physical security</td><td>Out-of-band; initial setup and recovery</td></tr>
+            <tr id="term-telnet"><td>Telnet</td><td>TCP 23</td><td>No — cleartext</td><td>VTY lines; avoid</td></tr>
+            <tr id="term-ssh"><td>SSH</td><td>TCP 22</td><td>Yes — encrypted</td><td>VTY lines; use version 2</td></tr>
+            <tr><td>HTTP</td><td>TCP 80</td><td>No</td><td>Web GUI; <code>no ip http server</code></td></tr>
+            <tr><td>HTTPS</td><td>TCP 443</td><td>Yes (TLS)</td><td>Web GUI; <code>ip http secure-server</code></td></tr>
+            <tr><td>TACACS+ / RADIUS</td><td>TCP 49 / UDP 1812-1813</td><td>Central AAA</td><td>One admin account for all devices, with logging</td></tr>
+            <tr><td>Cloud managed</td><td>HTTPS to vendor cloud</td><td>Yes</td><td>Meraki dashboard; zero-touch deployment</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Device</th><th>Management IP on</th><th>Reaches other subnets with</th></tr></thead>
+          <tbody>
+            <tr><td>Router</td><td>Any interface (often a loopback)</td><td>Its routing table</td></tr>
+            <tr><td>Layer 2 switch</td><td>SVI (<code>interface vlan X</code>)</td><td><code>ip default-gateway</code></td></tr>
+            <tr><td>Layer 3 switch</td><td>SVI or routed port</td><td>Its routing table (<code>ip routing</code>)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>2. TFTP vs FTP (4.9)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Item</th><th id="term-tftp">TFTP</th><th id="term-ftp">FTP</th></tr></thead>
+          <tbody>
+            <tr><td>Transport</td><td>UDP 69</td><td>TCP 21 (control) + TCP 20 (data, active) or a negotiated port (passive)</td></tr>
+            <tr><td>Authentication</td><td>None</td><td>Username / password (cleartext)</td></tr>
+            <tr><td>Reliability</td><td>Its own: lock-step, one 512-byte block then ACK</td><td>TCP</td></tr>
+            <tr><td>Features</td><td>Get / put only</td><td>Directory listing, rename, delete, change directory</td></tr>
+            <tr><td>Encryption</td><td>None</td><td>None (secure versions: FTPS, SFTP)</td></tr>
+            <tr><td>Typical use</td><td>IOS images, config backups in a lab/mgmt network</td><td>Same, when authentication is needed</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>FTP mode</th><th>Who opens the data connection</th><th>Firewall/NAT friendly?</th></tr></thead>
+          <tbody>
+            <tr><td>Active</td><td>Server, from port 20 to a client port</td><td>No — inbound connection to the client</td></tr>
+            <tr><td>Passive</td><td>Client, to a port the server announced</td><td>Yes — all connections start from the client</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <p>Topology: SW1 (Layer 2) management 192.168.1.10/24 in VLAN 1, gateway R1 192.168.1.1. Admin PCs in 10.0.99.0/24. TFTP server 10.0.99.5.</p>
+        <div class="cli-block" data-title="SW1">
+<pre>Switch(config)# hostname SW1
+SW1(config)# interface vlan 1
+SW1(config-if)# ip address 192.168.1.10 255.255.255.0
+SW1(config-if)# no shutdown
+SW1(config-if)# exit
+SW1(config)# ip default-gateway 192.168.1.1
+SW1(config)# ip domain-name example.com
+SW1(config)# crypto key generate rsa modulus 2048
+The name for the keys will be: SW1.example.com
+% Generating 2048 bit RSA keys, keys will be non-exportable...[OK]
+SW1(config)# ip ssh version 2
+SW1(config)# username admin secret Str0ng!Adm1n
+SW1(config)# access-list 10 permit 10.0.99.0 0.0.0.255
+SW1(config)# line vty 0 15
+SW1(config-line)# login local
+SW1(config-line)# transport input ssh
+SW1(config-line)# access-class 10 in
+SW1(config-line)# exec-timeout 10 0</pre>
+        </div>
+        <p>IOS upgrade and config backup on R1:</p>
+        <div class="cli-block" data-title="R1">
+<pre>R1# show flash:
+R1# copy tftp: flash:
+Address or name of remote host []? 10.0.99.5
+Source filename []? c2900-universalk9-mz.SPA.157-3.M8.bin
+Destination filename [c2900-universalk9-mz.SPA.157-3.M8.bin]?
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+R1# configure terminal
+R1(config)# boot system flash:c2900-universalk9-mz.SPA.157-3.M8.bin
+R1(config)# end
+R1# copy running-config startup-config
+R1# copy running-config tftp:
+R1# reload</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h3>Annotated show output</h3>
+        <div class="cli-block" data-title="SW1" data-copy="all">
+<pre>SW1# show ip ssh
+SSH Enabled - version 2.0
+Authentication methods:publickey,keyboard-interactive,password
+Authentication timeout: 120 secs; Authentication retries: 3
+Minimum expected Diffie Hellman key size : 2048 bits
+IOS Keys in SECSH format(ssh-rsa, base64 encoded): SW1.example.com</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>What to notice</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>SSH Enabled - version 2.0</td><td>Keys exist and only v2 is allowed. "version 1.99" = v1 and v2 both allowed (no <code>ip ssh version 2</code>).</td></tr>
+            <tr><td>"SSH Disabled"</td><td>No RSA keys yet.</td></tr>
+            <tr><td>Key name SW1.example.com</td><td>Hostname + domain name, which is why both are required.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) TFTP sends 512-byte data blocks and ends the transfer with a block shorter than 512 bytes (which can be 0 bytes). How many DATA blocks are needed for a 2,048-byte file?</p>
+          <div class="calc-field"><label for="c1">Blocks</label><input id="c1" type="text" data-answer="5|five"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: 2,048 ÷ 512 = 4 full blocks. The 4th is a full 512 bytes, so the receiver can't tell the file ended → an empty 5th block ends it = <strong>5</strong>.</li>
+              <li>Method 2 — formula: floor(size ÷ 512) + 1 = floor(4) + 1 = <strong>5</strong> ✓. (A 2,000-byte file: floor(3.9) + 1 = 4.)</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) How many seconds does it take to copy a 400 MB IOS image over a 100 Mbps link (ignore overhead; 1 byte = 8 bits)?</p>
+          <div class="calc-field"><label for="c2">Seconds</label><input id="c2" type="text" data-answer="32"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: 400 MB × 8 = 3,200 Mb ÷ 100 Mbps = <strong>32 s</strong>.</li>
+              <li>Method 2: 100 Mbps ÷ 8 = 12.5 MB/s → 400 ÷ 12.5 = <strong>32 s</strong> ✓. (Real TFTP is much slower: one block per round trip.)</li>
+            </ol>
+          </details>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>Generating RSA keys with hostname "Router"</td><td>Set a hostname and <code>ip domain-name</code> first.</td></tr>
+            <tr><td>"version 1.99" means SSH is off</td><td>It means v1 + v2 allowed; use <code>ip ssh version 2</code>.</td></tr>
+            <tr><td><code>login</code> with SSH</td><td>SSH needs usernames: <code>login local</code> (or AAA).</td></tr>
+            <tr><td><code>ip access-group</code> on VTY lines</td><td>Lines use <code>access-class</code>.</td></tr>
+            <tr><td>L2 switch with <code>ip route 0.0.0.0 …</code></td><td>Use <code>ip default-gateway</code>.</td></tr>
+            <tr><td>TFTP is TCP / needs a password</td><td>UDP 69, no authentication.</td></tr>
+            <tr><td>FTP is secure because it has a password</td><td>The password is sent in cleartext.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>Console 9600 8N1 = out-of-band last resort.</li>
+          <li>SSH TCP 22 encrypted; Telnet TCP 23 cleartext; HTTPS 443 over HTTP 80.</li>
+          <li>SSH: hostname, domain, RSA key, v2, user, <code>login local</code>, <code>transport input ssh</code>, <code>access-class</code>.</li>
+          <li>L2 switch: SVI + <code>ip default-gateway</code>.</li>
+          <li>TFTP UDP 69 no login; FTP TCP 20/21 login + listing; both cleartext.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain why each SSH configuration step is needed</strong> before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>The router needs an RSA key pair to encrypt SSH sessions, and the key is named after the hostname and domain name, so both must be set before <code>crypto key generate rsa</code>; generating the key is what turns SSH on. <code>ip ssh version 2</code> disables the weak version 1, and a local username with a secret gives SSH something to authenticate against, which <code>login local</code> on the VTY lines uses. Finally, <code>transport input ssh</code> blocks Telnet and <code>access-class</code> limits which source addresses may connect at all.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <div data-render="videos" data-objectives="2.8 4.8 4.9"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jump straight to Jeremy's own quiz chapters:</p>
+        <div data-render="video-quizzes" data-objectives="2.8 4.8 4.9"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th colspan="2">Device management in 30 seconds</th></tr></thead>
+          <tbody>
+            <tr><td>Ports</td><td>SSH 22 · Telnet 23 · HTTP 80 · HTTPS 443 · TFTP UDP 69 · FTP 20/21 · TACACS+ 49 · RADIUS 1812/1813</td></tr>
+            <tr><td>Console</td><td>9600 · 8 · N · 1 · no flow control</td></tr>
+            <tr><td>L2 switch</td><td><code>interface vlan 1</code> + IP + <code>no shut</code> · <code>ip default-gateway</code></td></tr>
+            <tr><td>SSH</td><td><code>hostname</code> · <code>ip domain-name</code> · <code>crypto key generate rsa modulus 2048</code> · <code>ip ssh version 2</code> · <code>username … secret</code></td></tr>
+            <tr><td>VTY</td><td><code>login local</code> · <code>transport input ssh</code> · <code>access-class N in</code> · <code>exec-timeout</code></td></tr>
+            <tr><td>Files</td><td><code>copy tftp: flash:</code> · <code>boot system flash:file</code> · <code>copy run start</code> · <code>reload</code> · <code>ip ftp username/password</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-5.3">5.3 Local passwords</a></td><td>Secrets and local users for SSH</td></tr>
+            <tr><td><a href="../index.html#obj-5.8">5.8 AAA</a></td><td>TACACS+/RADIUS admin logins</td></tr>
+            <tr><td><a href="../index.html#obj-5.6">5.6 ACLs</a></td><td>access-class on VTY lines</td></tr>
+            <tr><td><a href="../index.html#obj-6.2">6.2 Controller-based</a></td><td>Cloud and controller management</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <div data-render="practice-log" data-objectives="2.8 4.8 4.9"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

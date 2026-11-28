@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Analytics · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="analytics.html" aria-current="page">Analytics</a>
+        <a href="quiz.html">Quiz</a>
+        <a href="mock-exam.html">Mock Exam</a>
+        <a href="flashcards.html">Flashcards</a>
+        <a href="subnet-practice.html">Subnet Practice</a>
+        <a href="cheatsheet.html">Cheat Sheet</a>
+        <a href="revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+  <main>
+    <div class="container" id="analytics-page">
+      <h1>📊 Strengths &amp; weaknesses</h1>
+      <p class="muted">Every answer you give — in deep-dive notes, read-the-output questions, and later the quiz tool and mock exams — is collected here, by exam domain, objective and topic. Use it to decide what to study next.</p>
+      <div class="obj-toolbar no-print">
+        <label>Period
+          <select id="an-period">
+            <option value="all">All time</option>
+            <option value="30">Last 30 days</option>
+            <option value="7">Last 7 days</option>
+          </select>
+        </label>
+        <label>Source
+          <select id="an-source">
+            <option value="all">All sources</option>
+            <option value="Agent Practice">Agent Practice</option>
+            <option value="From Video">From Video</option>
+          </select>
+        </label>
+        <button type="button" class="btn btn-sm" data-export>⬇ Export progress</button>
+        <button type="button" class="btn btn-sm" data-import>⬆ Import progress</button>
+      </div>
+      <div id="an-report"></div>
+    </div>
+  </main>
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/analytics.js"></script>
+</body>
+</html>

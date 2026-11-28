@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Layer 2 security · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="l2-security">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D5"></span> <span class="obj-id">5.7</span> Configure and verify Layer 2 security features (DHCP snooping, dynamic ARP inspection, and port security)</p>
+          <h1>Layer 2 security: port security, DHCP snooping &amp; DAI</h1>
+          <p class="meta">
+            <span>📗 Revision note (light)</span>
+            <span>⏱ ~40 min read</span>
+            <span>Jeremy: Day 49–51 + labs</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#obj-5.7">⬅ Objective 5.7 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>Port security</strong> limits which and how many source MACs may use an access port. Defaults: max 1, violation shutdown.</li>
+          <li><strong>Violation modes:</strong> shutdown (err-disabled), restrict (drop + count + log), protect (drop silently).</li>
+          <li><strong>DHCP snooping</strong> makes every port untrusted; untrusted ports may not send DHCP server messages. It builds a MAC–IP–port binding table.</li>
+          <li><strong>DAI</strong> checks ARP messages on untrusted ports against that binding table → stops ARP poisoning.</li>
+          <li><strong>Trust only uplinks</strong> (toward the DHCP server / other switches). Rate limits err-disable a port that floods.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Domain 5 (Security Fundamentals) is 15%; 5.7 is one of only two "configure and verify" objectives in it (with ACLs).</td></tr>
+            <tr><td>Question types</td><td>Pick the violation mode, read <code>show port-security interface</code>, choose the trusted port, explain why DAI blocks a static host.</td></tr>
+            <tr><td>Goal</td><td>Match each attack to its feature and configure all three features without notes.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What is it?</th><td>Three switch features that stop users on access ports from pretending to be someone (or something) they are not.</td></tr>
+            <tr><th scope="row">Why do we need it?</th><td>Layer 2 trusts everything by default: anyone can send any MAC, run a DHCP server or answer ARP for the gateway.</td></tr>
+            <tr><th scope="row">How does it work?</th><td>Port security counts MACs; DHCP snooping blocks DHCP replies from user ports and records who got which IP; DAI uses that record to reject fake ARP.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of the guardhouse at a gated condo in Shah Alam.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>Feature</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>Only the registered car plate (max 1–2) per unit may enter</td><td>Port security</td><td>Unknown plates (MACs) are refused.</td></tr>
+            <tr><td>Boom gate locks and the guard calls management</td><td>Violation shutdown</td><td>Everything stops until someone resets it (err-disabled).</td></tr>
+            <tr><td>Guard turns the car away and writes it in the log book</td><td>Violation restrict</td><td>Blocked + recorded; the gate still works for residents.</td></tr>
+            <tr><td>Guard turns the car away and says nothing</td><td>Violation protect</td><td>Blocked, no record.</td></tr>
+            <tr><td>Only the JMB office may hand out parking stickers</td><td>DHCP snooping</td><td>A resident handing out fake stickers (rogue DHCP) is ignored.</td></tr>
+            <tr><td>The JMB register: unit ↔ owner ↔ car</td><td>Binding table</td><td>The official record of who has what.</td></tr>
+            <tr><td>Guard checks a visitor's "I am the owner of unit 12-05" against the register</td><td>DAI</td><td>Fake claims (ARP spoofing) are caught.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3>1. Attacks and the feature that stops them</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Attack</th><th>What the attacker does</th><th>Main defence</th></tr></thead>
+          <tbody>
+            <tr><td>MAC flooding</td><td>Thousands of fake source MACs fill the MAC table → switch floods frames → attacker sniffs</td><td>Port security (maximum)</td></tr>
+            <tr><td>DHCP starvation</td><td>Requests every pool address with fake MACs</td><td>Port security, DHCP snooping rate limit</td></tr>
+            <tr><td>DHCP spoofing (rogue server)</td><td>Offers addresses with itself as gateway/DNS → man-in-the-middle</td><td>DHCP snooping (untrusted ports)</td></tr>
+            <tr><td>ARP poisoning</td><td>Fake ARP replies map the gateway's IP to the attacker's MAC</td><td>DAI</td></tr>
+            <tr><td>VLAN hopping</td><td>Negotiates a trunk (DTP) or double-tags with the native VLAN</td><td><code>switchport mode access</code>, <code>nonegotiate</code>, unused native VLAN</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>2. Port security</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-port-security">Violation mode</th><th>Drops bad frames</th><th>Violation counter</th><th>Log / SNMP</th><th>Port state</th></tr></thead>
+          <tbody>
+            <tr><td><strong>shutdown</strong> (default)</td><td>Yes</td><td>+1</td><td>Yes</td><td id="term-err-disabled">err-disabled (Secure-shutdown)</td></tr>
+            <tr><td><strong>restrict</strong></td><td>Yes</td><td>+1 per frame</td><td>Yes</td><td>Up (Secure-up)</td></tr>
+            <tr><td><strong>protect</strong></td><td>Yes</td><td>No</td><td>No</td><td>Up (Secure-up)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Secure MAC type</th><th>How learned</th><th>In running-config?</th></tr></thead>
+          <tbody>
+            <tr><td>Static</td><td><code>switchport port-security mac-address H.H.H</code></td><td>Yes</td></tr>
+            <tr><td>Dynamic</td><td>Learned from traffic (default)</td><td>No — lost on reload or port down</td></tr>
+            <tr><td>Sticky</td><td>Learned from traffic with <code>mac-address sticky</code></td><td>Yes (save to keep)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>3. DHCP snooping</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-dhcp-snooping">Port type</th><th>DHCP server messages (OFFER, ACK, NAK)</th><th>DHCP client messages (DISCOVER, REQUEST, RELEASE)</th></tr></thead>
+          <tbody>
+            <tr><td>Trusted (uplink to server)</td><td>Allowed</td><td>Allowed</td></tr>
+            <tr><td>Untrusted (default, user ports)</td><td><strong>Dropped</strong></td><td>Checked: source MAC must equal the client MAC (chaddr); RELEASE/DECLINE must come from the port in the binding</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Item</th><th>Fact</th></tr></thead>
+          <tbody>
+            <tr><td>Binding table</td><td>Built from the ACKs it sees: MAC, IP, lease, VLAN, interface.</td></tr>
+            <tr><td>Option 82</td><td>Inserted by default. If the server (e.g. an IOS router) rejects requests with option 82 from an untrusted relay, clients get no address → <code>no ip dhcp snooping information option</code>.</td></tr>
+            <tr><td>Rate limit</td><td>Off by default. <code>ip dhcp snooping limit rate N</code>: exceed → err-disabled.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>4. Dynamic ARP Inspection</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th id="term-dai">Item</th><th>Fact</th></tr></thead>
+          <tbody>
+            <tr><td>Checks</td><td>ARP requests and replies on untrusted ports: sender MAC + sender IP must match a DHCP snooping binding (or an ARP ACL).</td></tr>
+            <tr><td>Trust</td><td>All ports untrusted by default; trust uplinks/trunks to other switches and routers.</td></tr>
+            <tr><td>Static hosts</td><td>No DHCP binding → their ARP is dropped. Fix with an ARP ACL (<code>arp access-list</code> + <code>ip arp inspection filter</code>).</td></tr>
+            <tr><td>Rate limit</td><td>15 pps on untrusted ports by default; exceed → err-disabled. Trusted ports: unlimited.</td></tr>
+            <tr><td>Optional checks</td><td><code>ip arp inspection validate src-mac dst-mac ip</code> compares ARP fields with the Ethernet header and rejects invalid IPs.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <p>Topology: SW1 access ports F0/1–24 in VLAN 10. G0/1 uplink to the distribution switch, behind which is the DHCP server.</p>
+        <div class="cli-block" data-title="SW1">
+<pre>! Port security on user ports
+SW1(config)# interface range f0/1 - 24
+SW1(config-if-range)# switchport mode access
+SW1(config-if-range)# switchport access vlan 10
+SW1(config-if-range)# switchport port-security
+SW1(config-if-range)# switchport port-security maximum 2
+SW1(config-if-range)# switchport port-security violation restrict
+SW1(config-if-range)# switchport port-security mac-address sticky
+SW1(config-if-range)# exit
+SW1(config)# errdisable recovery cause psecure-violation
+! DHCP snooping
+SW1(config)# ip dhcp snooping
+SW1(config)# ip dhcp snooping vlan 10
+SW1(config)# no ip dhcp snooping information option
+SW1(config)# interface g0/1
+SW1(config-if)# ip dhcp snooping trust
+SW1(config-if)# ip arp inspection trust
+SW1(config-if)# exit
+! DAI (uses the snooping bindings)
+SW1(config)# ip arp inspection vlan 10
+SW1(config)# interface range f0/1 - 24
+SW1(config-if-range)# ip dhcp snooping limit rate 10</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h3>Annotated show output</h3>
+        <div class="cli-block" data-title="SW1" data-copy="all">
+<pre>SW1# show ip dhcp snooping binding
+MacAddress          IpAddress        Lease(sec)  Type           VLAN  Interface
+------------------  ---------------  ----------  -------------  ----  --------------------
+00:A1:B2:C3:D4:E5   192.168.10.21    86211       dhcp-snooping   10    FastEthernet0/3
+00:A1:B2:C3:D4:F6   192.168.10.22    86344       dhcp-snooping   10    FastEthernet0/4
+Total number of bindings: 2</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>What to notice</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>One row per DHCP client</td><td>Created from the ACK the switch saw on a trusted port.</td></tr>
+            <tr><td>Interface column</td><td>DAI accepts ARP for 192.168.10.21 only from 00A1.B2C3.D4E5 on F0/3.</td></tr>
+            <tr><td>No row for the server or router</td><td>Static addresses — their ports must be trusted or covered by an ARP ACL for DAI.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) 24 access ports have <code>switchport port-security maximum 2</code>. What is the largest number of secure MAC addresses the switch can learn on these ports?</p>
+          <div class="calc-field"><label for="c1">MACs</label><input id="c1" type="text" data-answer="48"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: 24 ports × 2 = <strong>48</strong>.</li>
+              <li>Method 2: add per group of 12 ports: 12 × 2 = 24, twice = <strong>48</strong> ✓. (A MAC flood of thousands of addresses is cut down to this.)</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) DAI default rate limit on an untrusted port. How many ARP packets in one second is the smallest number that err-disables the port?</p>
+          <div class="calc-field"><label for="c2">ARP packets</label><input id="c2" type="text" data-answer="16"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1: limit = 15 pps, so 15 is allowed and the first packet above it, <strong>16</strong>, triggers err-disable.</li>
+              <li>Method 2: "exceed" means &gt; 15 → smallest whole number greater than 15 = <strong>16</strong> ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td>Configuring maximum/violation but not <code>switchport port-security</code></td><td>Nothing is enforced until port security itself is enabled.</td></tr>
+            <tr><td>Port security on a DTP (dynamic) port</td><td>Rejected — set <code>switchport mode access</code> first.</td></tr>
+            <tr><td>Protect "logs the violation"</td><td>Protect is silent; restrict logs and counts.</td></tr>
+            <tr><td>Trusting user ports for DHCP snooping</td><td>Trust only uplinks toward the real server.</td></tr>
+            <tr><td>Only <code>ip dhcp snooping vlan 10</code> configured</td><td>Also needs the global <code>ip dhcp snooping</code>.</td></tr>
+            <tr><td>DAI works without DHCP snooping</td><td>Without bindings (or ARP ACLs) DAI drops ARP from all untrusted hosts.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>Port security: access mode first; defaults max 1 + shutdown; restrict counts, protect is silent.</li>
+          <li>Err-disabled → <code>shutdown</code>/<code>no shutdown</code> or errdisable recovery (300 s).</li>
+          <li>DHCP snooping: global + per VLAN, trust the uplink, untrusted ports drop server messages.</li>
+          <li>DAI checks ARP against the snooping bindings; 15 pps default limit.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain how DHCP snooping and DAI work together to stop a man-in-the-middle attack</strong> before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>DHCP snooping lets DHCP server replies in only on trusted uplinks, so a rogue DHCP server on a user port cannot hand out a fake gateway. While the real server's ACKs pass through, the switch records which MAC got which IP on which port in the binding table. DAI then checks every ARP message arriving on an untrusted port against that table, so an attacker who claims to be the gateway's IP with their own MAC is dropped and logged, and traffic keeps going to the real gateway.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <div data-render="videos" data-objectives="5.7"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jump straight to Jeremy's own quiz chapters:</p>
+        <div data-render="video-quizzes" data-objectives="5.7"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th colspan="2">Layer 2 security in 30 seconds</th></tr></thead>
+          <tbody>
+            <tr><td>Port security</td><td><code>switchport mode access</code> · <code>switchport port-security</code> · <code>maximum N</code> · <code>violation shutdown|restrict|protect</code> · <code>mac-address sticky</code></td></tr>
+            <tr><td>Defaults</td><td>max 1 · shutdown · aging 0 · recovery interval 300 s</td></tr>
+            <tr><td>Recovery</td><td><code>shutdown</code> + <code>no shutdown</code> · <code>errdisable recovery cause psecure-violation</code></td></tr>
+            <tr><td>DHCP snooping</td><td><code>ip dhcp snooping</code> · <code>ip dhcp snooping vlan X</code> · uplink <code>ip dhcp snooping trust</code> · option 82 → <code>no ip dhcp snooping information option</code></td></tr>
+            <tr><td>DAI</td><td><code>ip arp inspection vlan X</code> · uplink <code>ip arp inspection trust</code> · 15 pps · static hosts need ARP ACL</td></tr>
+            <tr><td>Verify</td><td><code>show port-security [interface X]</code> · <code>show ip dhcp snooping [binding]</code> · <code>show ip arp inspection interfaces</code> · <code>show interfaces status err-disabled</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-2.1">2.1 VLANs / access ports</a></td><td>Port security needs static access mode</td></tr>
+            <tr><td><a href="../index.html#obj-4.3">4.3 DHCP</a></td><td>The messages DHCP snooping filters</td></tr>
+            <tr><td><a href="../index.html#obj-5.6">5.6 ACLs</a></td><td>Layer 3 filtering; ARP ACLs for DAI</td></tr>
+            <tr><td><a href="../index.html#obj-5.8">5.8 AAA / 802.1X</a></td><td>Stronger, user-based port access control</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <div data-render="practice-log" data-objectives="5.7"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>

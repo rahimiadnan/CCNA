@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IP services deep dive · CCNA 200-301</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-lesson="ip-services">
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">CCNA <span>200-301</span><span class="brand-long"> Study</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../index.html">Dashboard</a>
+        <a href="../tools/analytics.html">Analytics</a>
+        <a href="../tools/quiz.html">Quiz</a>
+        <a href="../tools/mock-exam.html">Mock Exam</a>
+        <a href="../tools/flashcards.html">Flashcards</a>
+        <a href="../tools/subnet-practice.html">Subnet Practice</a>
+        <a href="../tools/cheatsheet.html">Cheat Sheet</a>
+        <a href="../tools/revision-plan.html">Revision Plan</a>
+      </nav>
+      <button type="button" class="btn btn-sm btn-ghost" data-theme-toggle>☀️ Light</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-with-nav">
+      <nav class="section-nav"></nav>
+      <article>
+
+        <header class="lesson-header">
+          <p class="meta"><span data-badges="D4"></span> <span class="obj-id">4.2</span> <span class="obj-id">4.3</span> <span class="obj-id">4.4</span> <span class="obj-id">4.5</span> <span class="obj-id">4.6</span> NTP, DHCP, DNS, SNMP, Syslog</p>
+          <h1>IP services — deep dive</h1>
+          <p class="meta">
+            <span>🔥 Your hard topic</span>
+            <span>⏱ ~75 min read + 30–40 min lab</span>
+            <span>Jeremy: Day 37–41 + labs</span>
+          </p>
+          <div class="row no-print">
+            <button type="button" class="btn" data-mark-complete>Mark complete</button>
+            <a class="btn btn-ghost" href="../index.html#domain-d4">⬅ Domain 4 on dashboard</a>
+            <button type="button" class="btn btn-ghost" data-expand-all="article">Expand all</button>
+          </div>
+        </header>
+
+        <div class="box-prereq" data-render="prerequisites"></div>
+
+        <h2 id="summary">Executive summary</h2>
+        <ul>
+          <li><strong>NTP</strong> keeps every device's clock correct so logs line up. Stratum = steps from the reference clock; UDP 123.</li>
+          <li><strong>DHCP</strong> hands out IP settings with DORA (UDP 67/68). A router relays DHCP across subnets with <code>ip helper-address</code> on the client side.</li>
+          <li><strong>DNS</strong> turns names into IP addresses (A, AAAA, CNAME, MX, PTR…), mostly over UDP 53.</li>
+          <li><strong>SNMP</strong> lets a manager read (and change) device values and receive alerts (traps/informs). UDP 161/162; only v3 is secure.</li>
+          <li><strong>Syslog</strong> sends log messages with severity 0 (worst) to 7. A logging level sends that level and everything more severe. UDP 514.</li>
+        </ul>
+
+        <h2 id="why">Why it matters</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Exam weight</td><td>Five of the nine Domain 4 objectives (IP Services, 10%). 4.2 and 4.6 are "configure and verify".</td></tr>
+            <tr><td>Question types</td><td>Ports, DORA order, helper placement, stratum maths, severity levels, Trap vs Inform, SNMPv3 levels, reading NTP/DHCP/syslog output.</td></tr>
+            <tr><td>Real life</td><td>Every network needs addresses (DHCP), names (DNS), correct time (NTP), monitoring (SNMP) and logs (syslog).</td></tr>
+            <tr><td>Links to other topics</td><td>ACL ports (5.6), DHCP snooping (5.7), SLAAC/DHCPv6 (1.8), client OS commands (1.10).</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="simple">Simple explanation</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Service</th><th>What it is</th><th>Why we need it</th></tr></thead>
+          <tbody>
+            <tr><td>NTP</td><td>Time synchronisation</td><td>Logs, certificates and authentication all need the same correct time.</td></tr>
+            <tr><td>DHCP</td><td>Automatic IP address, mask, gateway and DNS for hosts</td><td>Nobody wants to type addresses into 500 laptops.</td></tr>
+            <tr><td>DNS</td><td>Phone book: names → addresses</td><td>People remember names, not IP addresses.</td></tr>
+            <tr><td>SNMP</td><td>Remote monitoring and management</td><td>See CPU, interface counters and alerts for every device from one screen.</td></tr>
+            <tr><td>Syslog</td><td>Central log collection</td><td>Keep and search device messages after something goes wrong.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="analogy">Analogy table</h2>
+        <div class="box-analogy"><p>Think of life in a Malaysian condo and office.</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Real life (Malaysia)</th><th>Term</th><th>Why it matches</th></tr></thead>
+          <tbody>
+            <tr><td>Everyone setting their watch to the RTM news time signal; your friend copies your watch</td><td>NTP stratum</td><td>Each copy is one step further from the original clock.</td></tr>
+            <tr><td>The JMB office giving each new tenant a unit card, parking bay and Wi-Fi password</td><td>DHCP</td><td>One office hands out all the settings automatically.</td></tr>
+            <tr><td>The guard calling the JMB office for a visitor who arrives at your block</td><td>DHCP relay (<code>ip helper-address</code>)</td><td>The office is in another block, so someone near you passes the request on.</td></tr>
+            <tr><td>The phone contact list: "Mak" → 012-3456789</td><td>DNS A record</td><td>A name is turned into a number.</td></tr>
+            <tr><td>Building management checking every lift's status from the control room</td><td>SNMP Get</td><td>The manager polls each agent for values.</td></tr>
+            <tr><td>The lift phoning the control room when it gets stuck</td><td>SNMP Trap / Inform</td><td>The device raises the alert itself; Inform = the control room confirms it heard.</td></tr>
+            <tr><td>The guardhouse log book, with notes marked "urgent" to "FYI"</td><td>Syslog severity</td><td>Every entry has a level; 0 is the most urgent.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="technical">Technical explanation</h2>
+
+        <h3 id="key-terms">0. Key terms</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr id="term-ntp"><td><strong>NTP</strong></td><td>Network Time Protocol, UDP 123. Clients sync from servers; stratum shows the distance from the reference clock.</td></tr>
+            <tr id="term-dhcp"><td><strong>DHCP</strong></td><td>Dynamic Host Configuration Protocol: DORA over UDP 67 (server) / 68 (client); leases addresses for a time.</td></tr>
+            <tr id="term-dhcp-relay"><td><strong>DHCP relay</strong></td><td>A router that forwards client DHCP broadcasts as unicasts to a server in another subnet (<code>ip helper-address</code>), filling in giaddr.</td></tr>
+            <tr id="term-dns"><td><strong>DNS</strong></td><td>Domain Name System: resolves names to addresses (and back). UDP 53; TCP 53 for big replies and zone transfers.</td></tr>
+            <tr id="term-snmp"><td><strong>SNMP</strong></td><td>Simple Network Management Protocol: manager polls agents (UDP 161); agents send traps/informs (UDP 162).</td></tr>
+            <tr id="term-syslog"><td><strong>Syslog</strong></td><td>Standard log message format and transport (UDP 514) with severity 0 Emergency to 7 Debugging.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>1. NTP (objective 4.2)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Stratum</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>0</td><td>Reference clock (atomic clock, GPS) — not on the network itself</td></tr>
+            <tr><td>1</td><td>Server directly attached to a stratum 0 clock</td></tr>
+            <tr><td>2–15</td><td>Each NTP hop adds 1</td></tr>
+            <tr><td>16</td><td>Unsynchronised</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Mode</th><th>Command</th><th>Behaviour</th></tr></thead>
+          <tbody>
+            <tr><td>Client (server mode toward others once synced)</td><td><code>ntp server 10.0.12.1</code></td><td>Syncs from that server; own stratum = server + 1</td></tr>
+            <tr><td>Authoritative source</td><td><code>ntp master [stratum]</code></td><td>Uses its own clock; default stratum 8</td></tr>
+            <tr><td>Symmetric active</td><td><code>ntp peer 10.0.23.3</code></td><td>Two devices sync with each other</td></tr>
+            <tr><td>Source interface</td><td><code>ntp source loopback0</code></td><td>Stable source IP for NTP packets</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Clock</th><th>Command</th><th>Note</th></tr></thead>
+          <tbody>
+            <tr><td>Software clock</td><td><code>clock set hh:mm:ss day month year</code> (privileged EXEC)</td><td>What IOS uses; NTP updates it</td></tr>
+            <tr><td>Hardware calendar</td><td><code>calendar set …</code>, <code>clock update-calendar</code>, <code>ntp update-calendar</code></td><td>Survives a reload</td></tr>
+            <tr><td>Time zone</td><td><code>clock timezone MYT 8</code></td><td>Malaysia is UTC+8</td></tr>
+            <tr><td>Authentication</td><td><code>ntp authenticate</code>, <code>ntp authentication-key 1 md5 KEY</code>, <code>ntp trusted-key 1</code>, <code>ntp server … key 1</code></td><td>Only trust authenticated servers</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>2. DHCP (objectives 4.3 and 4.6)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Message</th><th>From → to</th><th>Sent as</th><th>Job</th></tr></thead>
+          <tbody>
+            <tr><td>Discover</td><td>Client → server</td><td>Broadcast (src 0.0.0.0, dst 255.255.255.255)</td><td>"Any DHCP server out there?"</td></tr>
+            <tr><td>Offer</td><td>Server → client</td><td>Broadcast or unicast</td><td>"You can have 192.168.2.11"</td></tr>
+            <tr><td>Request</td><td>Client → server</td><td>Broadcast</td><td>"I take the offer from this server" (others withdraw)</td></tr>
+            <tr><td>Ack</td><td>Server → client</td><td>Broadcast or unicast</td><td>"Confirmed — here is your lease"</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Lease timer</th><th>When</th><th>Client action</th></tr></thead>
+          <tbody>
+            <tr><td>T1 (renew)</td><td>50% of the lease</td><td>Unicast Request to its own server</td></tr>
+            <tr><td>T2 (rebind)</td><td>87.5% of the lease</td><td>Broadcast Request to any server</td></tr>
+            <tr><td>Expiry</td><td>100%</td><td>Stop using the address, start again with Discover</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Role</th><th>Key commands</th></tr></thead>
+          <tbody>
+            <tr><td>Server</td><td><code>ip dhcp excluded-address</code>, <code>ip dhcp pool</code> → <code>network</code>, <code>default-router</code>, <code>dns-server</code>, <code>domain-name</code>, <code>lease</code></td></tr>
+            <tr><td>Relay</td><td><code>ip helper-address &lt;server&gt;</code> on the client-facing interface</td></tr>
+            <tr><td>Client</td><td><code>ip address dhcp</code> on the interface</td></tr>
+            <tr><td>Host OS</td><td>Windows <code>ipconfig /all</code>, <code>/release</code>, <code>/renew</code> · Linux <code>ip addr</code>, <code>dhclient</code> · macOS <code>ifconfig</code> <span class="verify">[VERIFY]</span> per OS version</td></tr>
+          </tbody>
+        </table></div>
+
+        <div class="stepper" aria-label="DHCP DORA through a relay">
+          <svg viewBox="0 0 700 260" role="img" aria-label="PC2, relay R2 and DHCP server R1 exchanging DORA messages">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" style="fill: var(--yellow)"></path>
+              </marker>
+            </defs>
+            <g font-size="13" text-anchor="middle">
+              <rect x="20" y="40" width="130" height="60" rx="10" style="fill: var(--surface-3); stroke: var(--green); stroke-width: 2"></rect>
+              <text x="85" y="66" font-weight="700">PC2</text><text x="85" y="86" font-size="11">no address yet</text>
+              <rect x="285" y="40" width="130" height="60" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect>
+              <text x="350" y="66" font-weight="700">R2 (relay)</text><text x="350" y="86" font-size="11">G0/0 192.168.2.1</text>
+              <rect x="550" y="40" width="130" height="60" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect>
+              <text x="615" y="66" font-weight="700">R1 (server)</text><text x="615" y="86" font-size="11">10.0.12.1 · pool LAN2</text>
+            </g>
+            <line data-step="1 5" x1="155" y1="125" x2="280" y2="125" style="stroke: var(--yellow); stroke-width: 3" marker-end="url(#arrow)"></line>
+            <text data-step="1" x="217" y="117" text-anchor="middle" font-size="11">Discover (bcast)</text>
+            <text data-step="5" x="217" y="117" text-anchor="middle" font-size="11">Request (bcast)</text>
+            <line data-step="2 5" x1="420" y1="125" x2="545" y2="125" style="stroke: var(--yellow); stroke-width: 3" marker-end="url(#arrow)"></line>
+            <text data-step="2" x="482" y="117" text-anchor="middle" font-size="11">unicast, giaddr .2.1</text>
+            <line data-step="3 6" x1="545" y1="170" x2="420" y2="170" style="stroke: var(--yellow); stroke-width: 3" marker-end="url(#arrow)"></line>
+            <text data-step="3" x="482" y="190" text-anchor="middle" font-size="11">Offer .2.11</text>
+            <text data-step="6" x="482" y="190" text-anchor="middle" font-size="11">Ack</text>
+            <line data-step="4 6" x1="280" y1="170" x2="155" y2="170" style="stroke: var(--yellow); stroke-width: 3" marker-end="url(#arrow)"></line>
+            <text data-step="4" x="217" y="190" text-anchor="middle" font-size="11">Offer</text>
+            <text data-step="6" x="217" y="190" text-anchor="middle" font-size="11">Ack → 192.168.2.11</text>
+            <text data-step="6" x="350" y="240" text-anchor="middle" font-size="13" font-weight="700">✓ PC2: 192.168.2.11/24, gw .2.1, DNS 192.168.1.100</text>
+          </svg>
+          <ol class="stepper-steps">
+            <li><strong>Discover.</strong> PC2 has no address. It broadcasts a Discover (UDP 68 → 67, destination 255.255.255.255). Broadcasts do not cross routers.</li>
+            <li><strong>Relay.</strong> R2 G0/0 has <code>ip helper-address 10.0.12.1</code>. R2 turns the broadcast into a unicast to 10.0.12.1 and writes its G0/0 address 192.168.2.1 into the <strong>giaddr</strong> field.</li>
+            <li><strong>Offer from the server.</strong> R1 sees giaddr 192.168.2.1, picks pool LAN2 (192.168.2.0/24), skips the excluded .1–.10 and offers 192.168.2.11 back to the relay.</li>
+            <li><strong>Offer to the client.</strong> R2 delivers the Offer to PC2 on LAN2.</li>
+            <li><strong>Request.</strong> PC2 broadcasts a Request for 192.168.2.11 (so any other server knows its offer was not taken). R2 relays it to R1 again.</li>
+            <li><strong>Ack.</strong> R1 confirms the lease; R2 delivers the Ack. PC2 now has its address, mask, gateway 192.168.2.1 and DNS server 192.168.1.100.</li>
+          </ol>
+        </div>
+
+        <h3>3. DNS (objective 4.3)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Record</th><th>Maps</th><th>Example</th></tr></thead>
+          <tbody>
+            <tr><td>A</td><td>Name → IPv4</td><td>srv.ccna.lab → 192.168.1.100</td></tr>
+            <tr><td>AAAA</td><td>Name → IPv6</td><td>srv.ccna.lab → 2001:db8:1:1::100</td></tr>
+            <tr><td>CNAME</td><td>Alias → another name</td><td>www.ccna.lab → srv.ccna.lab</td></tr>
+            <tr><td>MX</td><td>Domain → mail server</td><td>ccna.lab → mail.ccna.lab</td></tr>
+            <tr><td>NS</td><td>Domain → its name servers</td><td>ccna.lab → ns1.ccna.lab</td></tr>
+            <tr><td>PTR</td><td>IP → name (reverse lookup)</td><td>100.1.168.192.in-addr.arpa → srv.ccna.lab</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Point</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Transport</td><td>UDP 53 for normal queries; TCP 53 for large replies and zone transfers</td></tr>
+            <tr><td>Recursive query</td><td>The host asks its resolver: "find the answer for me"</td></tr>
+            <tr><td>Iterative query</td><td>The resolver asks root → TLD (.lab/.com) → authoritative server, one referral at a time</td></tr>
+            <tr><td>Cache</td><td>Answers are kept for their TTL (Windows: <code>ipconfig /displaydns</code>, <code>/flushdns</code>)</td></tr>
+            <tr><td>Hosts file</td><td>Local static name list checked by the OS</td></tr>
+            <tr><td>IOS</td><td><code>ip domain-lookup</code> (default on) · <code>ip name-server</code> · <code>ip host</code> · <code>ip domain-name</code> · <code>ip dns server</code> (router answers queries)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>4. SNMP (objective 4.4)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Component</th><th>Role</th></tr></thead>
+          <tbody>
+            <tr><td>Manager (NMS)</td><td>Software that polls devices and receives alerts</td></tr>
+            <tr><td>Agent</td><td>SNMP software on the managed device</td></tr>
+            <tr><td>MIB</td><td>Structured database of variables the agent exposes</td></tr>
+            <tr><td>OID</td><td>Object ID — the address of one variable (e.g. interface counter)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Message</th><th>Direction</th><th>Purpose</th><th>Port</th></tr></thead>
+          <tbody>
+            <tr><td>Get / GetNext / GetBulk</td><td>Manager → agent</td><td>Read values (GetBulk: v2c+)</td><td>UDP 161</td></tr>
+            <tr><td>Set</td><td>Manager → agent</td><td>Change a value</td><td>UDP 161</td></tr>
+            <tr><td>Trap</td><td>Agent → manager</td><td>Alert, not acknowledged</td><td>UDP 162</td></tr>
+            <tr><td>Inform</td><td>Agent → manager</td><td>Alert, acknowledged (v2c+)</td><td>UDP 162</td></tr>
+            <tr><td>Response</td><td>Agent → manager (or manager for Inform)</td><td>Answer / acknowledgement</td><td>—</td></tr>
+          </tbody>
+        </table></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Version</th><th>Security</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>v1</td><td>Community string, plain text</td><td>Original</td></tr>
+            <tr><td>v2c</td><td>Community string (RO/RW), plain text</td><td>Adds GetBulk and Inform</td></tr>
+            <tr><td>v3</td><td>Users: noAuthNoPriv · authNoPriv · <strong>authPriv</strong> (authentication + encryption)</td><td>The only secure version</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>5. Syslog (objective 4.5)</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Level</th><th>Keyword</th><th>Meaning</th><th>Example</th></tr></thead>
+          <tbody>
+            <tr><td>0</td><td>emergencies</td><td>System unusable</td><td>—</td></tr>
+            <tr><td>1</td><td>alerts</td><td>Immediate action needed</td><td>Temperature limit exceeded</td></tr>
+            <tr><td>2</td><td>critical</td><td>Critical condition</td><td>Hardware failure</td></tr>
+            <tr><td>3</td><td>errors</td><td>Error condition</td><td>%LINK-3-UPDOWN</td></tr>
+            <tr><td>4</td><td>warnings</td><td>Warning</td><td>%DUAL-4 / configuration warnings</td></tr>
+            <tr><td>5</td><td>notifications</td><td>Normal but significant</td><td>%LINEPROTO-5-UPDOWN, %SYS-5-CONFIG_I</td></tr>
+            <tr><td>6</td><td>informational</td><td>Informational</td><td>ACL log hits</td></tr>
+            <tr><td>7</td><td>debugging</td><td>Debug output</td><td><code>debug</code> commands</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-memorize"><p><strong>E</strong>very <strong>A</strong>wesome <strong>C</strong>isco <strong>E</strong>ngineer <strong>W</strong>ill <strong>N</strong>eed <strong>I</strong>ce cream <strong>D</strong>aily = Emergency, Alert, Critical, Error, Warning, Notification, Informational, Debugging (0–7).</p></div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Destination</th><th>Command</th><th>Note</th></tr></thead>
+          <tbody>
+            <tr><td>Console</td><td><code>logging console &lt;level&gt;</code></td><td>Default level: debugging (7)</td></tr>
+            <tr><td>VTY (SSH/Telnet)</td><td><code>logging monitor &lt;level&gt;</code> + <code>terminal monitor</code> in the session</td><td>Without <code>terminal monitor</code> you see nothing</td></tr>
+            <tr><td>Buffer (RAM)</td><td><code>logging buffered [size] [level]</code></td><td>Read with <code>show logging</code>; lost on reload</td></tr>
+            <tr><td>Syslog server</td><td><code>logging host &lt;ip&gt;</code> + <code>logging trap &lt;level&gt;</code></td><td>Default trap level: informational (6)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="box-tip"><p>Format: <code>seq: timestamp: %FACILITY-SEVERITY-MNEMONIC: description</code>. Add timestamps with <code>service timestamps log datetime msec</code>, sequence numbers with <code>service sequence-numbers</code>, and stop logs breaking your typing with <code>logging synchronous</code> under the line.</p></div>
+
+        <h2 id="cli">Cisco CLI</h2>
+        <h3>Configuration example</h3>
+        <div class="cli-block" data-title="R1">
+<pre>! R1 = DHCP server, NTP master, syslog + SNMP. G0/1 = 10.0.12.1/30 to R2
+R1(config)# ip dhcp excluded-address 192.168.2.1 192.168.2.10
+R1(config)# ip dhcp pool LAN2
+R1(dhcp-config)# network 192.168.2.0 255.255.255.0
+R1(dhcp-config)# default-router 192.168.2.1
+R1(dhcp-config)# dns-server 192.168.1.100
+R1(dhcp-config)# domain-name ccna.lab
+R1(dhcp-config)# exit
+R1(config)# ntp master 4
+R1(config)# service timestamps log datetime msec
+R1(config)# logging host 192.168.1.100
+R1(config)# logging trap notifications
+R1(config)# snmp-server community CCNA-RO ro
+R1(config)# snmp-server location KL-Lab-Rack1</pre>
+        </div>
+        <div class="cli-block" data-title="R2">
+<pre>! R2 = relay for LAN2 (G0/0 192.168.2.1/24) and NTP client of R1
+R2(config)# interface g0/0
+R2(config-if)# ip helper-address 10.0.12.1
+R2(config-if)# exit
+R2(config)# ntp server 10.0.12.1
+R2(config)# ip domain-lookup
+R2(config)# ip name-server 192.168.1.100
+R2(config)# logging host 192.168.1.100</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Line</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><code>ip dhcp excluded-address</code> first</td><td>Keeps R2's own .1 and other static addresses out of the pool before any client asks.</td></tr>
+            <tr><td><code>network 192.168.2.0 255.255.255.0</code></td><td>Must match the relay's giaddr subnet (192.168.2.1), or R1 never answers.</td></tr>
+            <tr><td><code>default-router 192.168.2.1</code></td><td>Clients' gateway = R2's LAN2 address, not R1.</td></tr>
+            <tr><td><code>ntp master 4</code> / <code>ntp server 10.0.12.1</code></td><td>R1 is the source (stratum 4); R2 becomes stratum 5.</td></tr>
+            <tr><td><code>logging trap notifications</code></td><td>Sends levels 0–5 to the server (interface up/down messages included).</td></tr>
+            <tr><td><code>ip helper-address</code> on R2 G0/0</td><td>The client-facing interface, where the broadcasts arrive.</td></tr>
+            <tr><td>Routing (not shown)</td><td>R1 needs a route to 192.168.2.0/24 to send Offers back to giaddr; R2 needs a route to 10.0.12.1 and 192.168.1.0/24.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Command reference</h3>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Command</th><th>Mode</th><th>Purpose</th></tr></thead>
+          <tbody data-render="commands"></tbody>
+        </table></div>
+
+        <h3>Reading <code>show ntp associations</code></h3>
+        <div class="cli-block" data-title="R2" data-copy="all">
+<pre>R2# show ntp associations
+
+  address         ref clock       st   when   poll reach  delay  offset   disp
+*~10.0.12.1       127.127.1.1      4     35     64   377  0.850  -0.120  0.940
+ * sys.peer, # selected, + candidate, - outlyer, x falseticker, ~ configured</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Part</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>*~</code></td><td><code>~</code> configured with <code>ntp server</code>; <code>*</code> = the server R2 is synced to (sys.peer).</td></tr>
+            <tr><td><code>ref clock 127.127.1.1</code></td><td>R1 uses its own local clock (<code>ntp master</code>).</td></tr>
+            <tr><td><code>st 4</code></td><td>The server's stratum → R2 is stratum 5.</td></tr>
+            <tr><td><code>poll 64</code>, <code>reach 377</code></td><td>Polls every 64 s; 377 (octal) = last 8 polls all answered.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Reading <code>show ip dhcp binding</code> and a syslog message</h3>
+        <div class="cli-block" data-title="R1" data-copy="all">
+<pre>R1# show ip dhcp binding
+IP address       Client-ID/              Lease expiration        Type
+                 Hardware address
+192.168.2.11     0100.50ab.1111.22       Nov 13 2026 09:12 AM    Automatic
+192.168.2.12     0100.50ab.3333.44       Nov 13 2026 09:13 AM    Automatic
+
+*Nov 12 09:20:05.441: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to down</pre>
+        </div>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Part</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>192.168.2.11</code>, <code>.12</code></td><td>First free addresses after the exclusions.</td></tr>
+            <tr><td><code>0100.50ab.1111.22</code></td><td>Client ID: <code>01</code> (Ethernet) + the client's MAC 0050.ab11.1122.</td></tr>
+            <tr><td><code>Lease expiration</code></td><td>Default lease = 1 day.</td></tr>
+            <tr><td><code>Automatic</code></td><td>Leased from a pool (vs <code>Manual</code> static binding).</td></tr>
+            <tr><td><code>*Nov 12 09:20:05.441</code></td><td>Timestamp (<code>service timestamps log datetime msec</code>); <code>*</code> = clock not synced by NTP.</td></tr>
+            <tr><td><code>%LINK-3-UPDOWN</code></td><td>Facility LINK, severity 3 (Error), mnemonic UPDOWN.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="troubleshooting">Troubleshooting flowchart: PC gets 169.254.x.x?</h3>
+        <div class="flowchart">
+          <svg viewBox="0 0 760 560" role="img" aria-label="Flowchart: checks when a DHCP client gets an APIPA address">
+            <defs>
+              <marker id="fc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" style="fill: var(--muted)"></path>
+              </marker>
+            </defs>
+            <g font-size="14">
+              <g><rect x="20" y="20" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="43" font-weight="700">1. Link up, right access VLAN?</text><text x="36" y="63" font-size="12">show interfaces status</text></g>
+              <g><rect x="20" y="98" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="121" font-weight="700">2. Server in another subnet: helper on the</text><text x="36" y="141" font-size="12">CLIENT-facing interface?</text></g>
+              <g><rect x="20" y="176" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="199" font-weight="700">3. Server reachable both ways?</text><text x="36" y="219" font-size="12">ping server from relay; route back to giaddr</text></g>
+              <g><rect x="20" y="254" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="277" font-weight="700">4. Pool network matches the giaddr subnet?</text><text x="36" y="297" font-size="12">show running-config | section dhcp</text></g>
+              <g><rect x="20" y="332" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="355" font-weight="700">5. Free addresses left?</text><text x="36" y="375" font-size="12">show ip dhcp pool / exclusions / conflicts</text></g>
+              <g><rect x="20" y="410" width="400" height="54" rx="8" style="fill: var(--surface-2); stroke: var(--accent); stroke-width: 2"></rect><text x="36" y="433" font-weight="700">6. ACL or DHCP snooping blocking UDP 67/68?</text><text x="36" y="453" font-size="12">show access-lists · trusted ports</text></g>
+              <g><rect x="20" y="488" width="400" height="54" rx="8" style="fill: rgba(var(--green-rgb), .2); stroke: var(--green); stroke-width: 2"></rect><text x="36" y="520" font-weight="700">✓ Client gets a lease</text></g>
+            </g>
+            <g font-size="13">
+              <g><rect x="480" y="20" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="52">Fix cabling / VLAN</text></g>
+              <g><rect x="480" y="98" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="121">Move <tspan font-family="monospace">ip helper-address</tspan></text><text x="494" y="140">to the client side</text></g>
+              <g><rect x="480" y="176" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="199">Add the missing route</text><text x="494" y="218">(server → client LAN)</text></g>
+              <g><rect x="480" y="254" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="286">Fix the pool network / mask</text></g>
+              <g><rect x="480" y="332" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="355">Shrink the exclusions or</text><text x="494" y="374">enlarge the pool</text></g>
+              <g><rect x="480" y="410" width="260" height="54" rx="8" style="fill: rgba(var(--red-rgb), .15); stroke: var(--red)"></rect><text x="494" y="433">Permit bootps/bootpc; trust</text><text x="494" y="452">the uplink for snooping</text></g>
+            </g>
+            <g style="stroke: var(--muted); stroke-width: 2" marker-end="url(#fc-arrow)">
+              <line x1="220" y1="74" x2="220" y2="96"></line>
+              <line x1="220" y1="152" x2="220" y2="174"></line>
+              <line x1="220" y1="230" x2="220" y2="252"></line>
+              <line x1="220" y1="308" x2="220" y2="330"></line>
+              <line x1="220" y1="386" x2="220" y2="408"></line>
+              <line x1="220" y1="464" x2="220" y2="486"></line>
+              <line x1="420" y1="47" x2="478" y2="47"></line>
+              <line x1="420" y1="125" x2="478" y2="125"></line>
+              <line x1="420" y1="203" x2="478" y2="203"></line>
+              <line x1="420" y1="281" x2="478" y2="281"></line>
+              <line x1="420" y1="359" x2="478" y2="359"></line>
+              <line x1="420" y1="437" x2="478" y2="437"></line>
+            </g>
+            <g font-size="12" font-weight="700">
+              <text x="228" y="90">Yes</text><text x="430" y="40">No</text>
+              <text x="228" y="168">Yes</text><text x="430" y="118">No</text>
+              <text x="228" y="246">Yes</text><text x="430" y="196">No</text>
+              <text x="228" y="324">Yes</text><text x="430" y="274">No</text>
+              <text x="228" y="402">Yes</text><text x="430" y="352">No</text>
+              <text x="228" y="480">No</text><text x="430" y="430">Yes</text>
+            </g>
+          </svg>
+        </div>
+
+        <h2 id="calculations">Calculations</h2>
+
+        <div class="calc-block">
+          <p class="calc-q">1) Syslog levels. A router has <code>logging trap warnings</code>. How many severity levels are sent to the server, and which is the LEAST severe one sent (number)?</p>
+          <div class="calc-field"><label for="c1a">Levels sent</label><input id="c1a" type="text" data-answer="5"></div>
+          <div class="calc-field"><label for="c1b">Least severe sent</label><input id="c1b" type="text" data-answer="4"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>warnings = level 4.</li>
+              <li>Method 1 — the rule: the level and everything MORE severe (lower number) → 0, 1, 2, 3, 4 → <strong>5 levels</strong>; the least severe is <strong>4</strong>.</li>
+              <li>Method 2 — count with the mnemonic: <strong>E</strong>very <strong>A</strong>wesome <strong>C</strong>isco <strong>E</strong>ngineer <strong>W</strong>ill → stop at W(arning) = 5 words ✓.</li>
+            </ol>
+            <div class="box-trap"><p>Levels 5–7 (notification, informational, debugging) are NOT sent. A bigger number is less severe.</p></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">2) NTP stratum chain. R1 has <code>ntp master 3</code>. R2 has <code>ntp server &lt;R1&gt;</code>. R3 has <code>ntp server &lt;R2&gt;</code>. What are R2's and R3's strata after sync?</p>
+          <div class="calc-field"><label for="c2a">R2 stratum</label><input id="c2a" type="text" data-answer="4"></div>
+          <div class="calc-field"><label for="c2b">R3 stratum</label><input id="c2b" type="text" data-answer="5"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1 — add 1 per hop: R1 = 3 → R2 = 3 + 1 = <strong>4</strong> → R3 = 4 + 1 = <strong>5</strong>.</li>
+              <li>Method 2 — count hops from the source: R3 is 2 hops from R1 → 3 + 2 = 5 ✓.</li>
+              <li>If R1 had plain <code>ntp master</code> (default stratum 8), R2 would be 9 and R3 10.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">3) DHCP pool size. A pool covers the subnet of 10.1.1.100/26. Addresses .65 to .70 are excluded. Give the network ID, the broadcast address, and how many addresses the pool can lease.</p>
+          <div class="calc-field"><label for="c3a">Network ID</label><input id="c3a" type="text" data-answer="10.1.1.64"></div>
+          <div class="calc-field"><label for="c3b">Broadcast</label><input id="c3b" type="text" data-answer="10.1.1.127"></div>
+          <div class="calc-field"><label for="c3c">Leasable addresses</label><input id="c3c" type="text" data-answer="56"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution (binary walkthrough for network/broadcast)</summary>
+            <div class="binary-walk" data-ip="10.1.1.100" data-prefix="26" data-tasks="network broadcast"></div>
+            <ol>
+              <li>Usable hosts: .65 to .126 → 2<sup>6</sup> − 2 = <strong>62</strong>.</li>
+              <li>Excluded: .65 to .70 = 70 − 65 + 1 = <strong>6</strong>.</li>
+              <li>Method 1: 62 − 6 = <strong>56</strong>.</li>
+              <li>Method 2: count the leasable range directly: .71 to .126 = 126 − 71 + 1 = 56 ✓.</li>
+            </ol>
+            <div class="box-tip"><p>Pool command: <code>network 10.1.1.64 255.255.255.192</code>. The router never leases the network or broadcast address anyway.</p></div>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">4) DHCP lease timers. A client gets a 1-day lease (24 hours). After how many hours does it try to renew (T1) and rebind (T2)?</p>
+          <div class="calc-field"><label for="c4a">T1 (hours)</label><input id="c4a" type="text" data-answer="12"></div>
+          <div class="calc-field"><label for="c4b">T2 (hours)</label><input id="c4b" type="text" data-answer="21"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Method 1 — percentages: T1 = 50% × 24 = <strong>12 h</strong>; T2 = 87.5% × 24 = <strong>21 h</strong>.</li>
+              <li>Method 2 — fractions: 1/2 × 24 = 12; 7/8 × 24 = 21 ✓.</li>
+              <li>At T1 the client unicasts a Request to its own server; at T2 it broadcasts to any server.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="calc-block">
+          <p class="calc-q">5) Decode a message. <code>%LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down</code>. Give the severity number and whether a server with <code>logging trap errors</code> receives it (yes/no).</p>
+          <div class="calc-field"><label for="c5a">Severity</label><input id="c5a" type="text" data-answer="5"></div>
+          <div class="calc-field"><label for="c5b">Sent to server?</label><input id="c5b" type="text" data-answer="no|n"></div>
+          <details class="calc-solution"><summary>Show step-by-step solution</summary>
+            <ol>
+              <li>Format %FACILITY-SEVERITY-MNEMONIC → facility LINEPROTO, severity <strong>5</strong> (Notification), mnemonic UPDOWN.</li>
+              <li><code>errors</code> = 3 → levels 0–3 are sent. 5 &gt; 3 → <strong>no</strong>.</li>
+              <li>Check: the matching <code>%LINK-3-UPDOWN</code> message (severity 3) WOULD be sent ✓.</li>
+            </ol>
+          </details>
+        </div>
+
+        <h2 id="mini-lab">Mini lab (Packet Tracer)</h2>
+        <div class="mini-lab">
+          <div class="topology">
+            <svg viewBox="0 0 760 230" role="img" aria-label="Lab topology: SRV - R1 - R2 - PC2 and PC3">
+              <g style="stroke: var(--muted); stroke-width: 3">
+                <line x1="150" y1="160" x2="250" y2="90"></line>
+                <line x1="310" y1="90" x2="450" y2="90"></line>
+                <line x1="510" y1="90" x2="600" y2="150"></line>
+                <line x1="510" y1="90" x2="640" y2="90"></line>
+              </g>
+              <g font-size="13" text-anchor="middle">
+                <rect x="30" y="160" width="140" height="48" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="100" y="180" font-weight="700">SRV</text><text x="100" y="197" font-size="11">192.168.1.100 syslog/DNS</text>
+                <rect x="250" y="65" width="60" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="280" y="95" font-weight="700">R1</text>
+                <rect x="450" y="65" width="60" height="50" rx="10" style="fill: var(--surface-3); stroke: var(--purple); stroke-width: 2"></rect><text x="480" y="95" font-weight="700">R2</text>
+                <rect x="560" y="150" width="110" height="44" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="615" y="177" font-weight="700">PC2 (DHCP)</text>
+                <rect x="640" y="68" width="110" height="44" rx="8" style="fill: var(--surface-3); stroke: var(--green)"></rect><text x="695" y="95" font-weight="700">PC3 (DHCP)</text>
+                <text x="380" y="78" font-size="11">10.0.12.0/30</text>
+                <text x="280" y="45" font-size="10">DHCP server · NTP master 4 · SNMP</text>
+                <text x="480" y="45" font-size="10">helper on G0/0 · NTP client</text>
+                <text x="580" y="135" font-size="10">LAN2 192.168.2.0/24</text>
+              </g>
+            </svg>
+          </div>
+          <p class="small muted">Use ISR 2911 routers, a Server-PT for SRV and any switches. A copy of this lab for offline use: <a href="../labs/ip-services-mini-lab.md">labs/ip-services-mini-lab.md</a>.</p>
+          <div data-render="lab"></div>
+        </div>
+
+        <h2 id="memorize">Must memorize</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Term</th><th>Meaning</th><th>Memory trick</th><th>Priority</th></tr></thead>
+          <tbody data-render="memorize"></tbody>
+        </table></div>
+
+        <h2 id="keyword-drill">Keyword drill</h2>
+        <p class="muted small">Five modes: term → meaning, meaning → term, numbers, fill-the-blank and type-the-command (IOS abbreviations like <code>sh ip dhcp bind</code> are accepted). Your results are saved per card.</p>
+        <div class="keyword-drill" data-render="keywords"></div>
+
+        <h2 id="explain-configure">Explain vs configure</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Cisco expects you to EXPLAIN / DESCRIBE</th><th>Cisco expects you to CONFIGURE / VERIFY</th></tr></thead>
+          <tbody>
+            <tr><td>Role of DHCP and DNS (4.3): DORA, records, resolution</td><td>NTP client and server mode (4.2): <code>ntp server</code>, <code>ntp master</code>, <code>show ntp …</code></td></tr>
+            <tr><td>SNMP function (4.4): manager/agent/MIB, messages, versions</td><td>DHCP client and relay (4.6): <code>ip address dhcp</code>, <code>ip helper-address</code></td></tr>
+            <tr><td>Syslog features (4.5): facilities, severity levels, destinations</td><td>DHCP server pool (Jeremy's lab): <code>ip dhcp excluded-address</code>, <code>ip dhcp pool</code>, <code>show ip dhcp binding</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="traps">Exam traps</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Trap</th><th>Why students get it wrong</th><th>Correct understanding</th></tr></thead>
+          <tbody>
+            <tr><td><code>logging trap 4</code> sends 4–7</td><td>Thinking "4 and above"</td><td>Sends 0–4: the level and everything more severe.</td></tr>
+            <tr><td>Helper on the server-facing interface</td><td>"Point it toward the server"</td><td>Helper goes where client broadcasts arrive; its IP is the server's.</td></tr>
+            <tr><td>DHCP client port 67</td><td>Mixing up the pair</td><td>Server 67, client 68.</td></tr>
+            <tr><td><code>ntp master</code> makes a router a client</td><td>Name sounds like "use the master"</td><td><code>ntp server x</code> = client of x; <code>ntp master</code> = be a source.</td></tr>
+            <tr><td>A synced router has the same stratum as its server</td><td>Forgetting the +1</td><td>Server stratum + 1.</td></tr>
+            <tr><td>Traps are acknowledged</td><td>Mixing Trap and Inform</td><td>Only Informs are acknowledged.</td></tr>
+            <tr><td>SNMPv2c is encrypted</td><td>"Newer = secure"</td><td>Only v3 (authPriv) encrypts.</td></tr>
+            <tr><td>SNMP traps use UDP 161</td><td>One port for everything</td><td>Agent 161 (polls), manager 162 (traps/informs).</td></tr>
+            <tr><td>Severity 0 is debugging</td><td>Reversed scale</td><td>0 = Emergency (worst), 7 = Debugging.</td></tr>
+            <tr><td>SSH users see logs automatically</td><td>Console shows them</td><td>VTY sessions need <code>terminal monitor</code>.</td></tr>
+            <tr><td>AAAA is "more A records"</td><td>Guessing</td><td>AAAA = IPv6 address record.</td></tr>
+            <tr><td>Excluded addresses are inside <code>ip dhcp pool</code></td><td>Putting every DHCP command in the pool</td><td><code>ip dhcp excluded-address</code> is a GLOBAL config command.</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="dont-mix">Don't mix these up</h2>
+        <div class="box-confuse" data-render="confusables"></div>
+
+        <h2 id="takeaways">Key takeaways</h2>
+        <ol>
+          <li>Ports: DHCP 67/68 · DNS 53 · NTP 123 · SNMP 161/162 · Syslog 514 (all UDP).</li>
+          <li>NTP: stratum = server + 1; <code>ntp server</code> = client, <code>ntp master</code> = source (default 8).</li>
+          <li>DHCP: DORA; exclusions + pool on the server; <code>ip helper-address</code> on the client-facing interface; <code>ip address dhcp</code> for a client.</li>
+          <li>DNS: A, AAAA, CNAME, MX, NS, PTR; <code>ip domain-lookup</code> + <code>ip name-server</code>.</li>
+          <li>SNMP: manager/agent/MIB; Get/Set/Trap/Inform; only v3 authPriv is secure.</li>
+          <li>Syslog: 0 Emergency … 7 Debugging; a logging level sends that level and lower numbers; <code>terminal monitor</code> for VTY.</li>
+        </ol>
+        <div class="box-teachback">
+          <p><strong>Explain these five services in 3 sentences</strong> — say it out loud (or write it) before you open the model answer.</p>
+          <details class="collapsible"><summary>Show model answer</summary>
+            <p>DHCP gives hosts their IP settings through Discover, Offer, Request and Ack, and a router with <code>ip helper-address</code> on the client side relays those broadcasts to a server in another subnet, while DNS turns names into addresses using records such as A and AAAA. NTP keeps clocks in sync over UDP 123, and every router that syncs from a server becomes one stratum higher than that server. SNMP lets a manager poll agents and receive traps or acknowledged informs (only version 3 is secure), and syslog sends messages with severities from 0 emergency to 7 debugging, where a configured level includes every more severe level.</p>
+          </details>
+        </div>
+
+        <h2 id="rewatch">Re-watch Jeremy's videos</h2>
+        <p class="muted small">Opens YouTube at the exact chapter.</p>
+        <div data-render="videos" data-objectives="4.2 4.3 4.4 4.5 4.6"></div>
+
+        <h2 id="video-quiz">End-of-video quiz [From Video]</h2>
+        <p>Jeremy ends each video with his own quiz questions. They are not copied here; jump straight to them:</p>
+        <div data-render="video-quizzes" data-objectives="4.2 4.3 4.4 4.5 4.6"></div>
+
+        <h2 id="practice">Extra practice [Agent Practice]</h2>
+        <p class="muted small">Original exam-style questions. Every answer is saved for the analytics page.</p>
+        <div data-render="questions" data-source="Agent Practice" data-format="standard"></div>
+
+        <h2 id="read-output">Read the output</h2>
+        <p class="muted small">Exam-style exhibit questions. Read the output first, then answer.</p>
+        <div data-render="questions" data-source="Agent Practice" data-format="read-output"></div>
+
+        <h2 id="flashcards">Flashcards</h2>
+        <div data-render="flashcards"></div>
+
+        <h2 id="cheatsheet">One-page cheat sheet</h2>
+        <div class="print-columns">
+          <div class="table-wrap"><table class="compare-table">
+            <thead><tr><th colspan="2">IP services in 30 seconds</th></tr></thead>
+            <tbody>
+              <tr><td>Ports</td><td>DHCP 67/68 · DNS 53 · NTP 123 · SNMP 161/162 · Syslog 514</td></tr>
+              <tr><td>NTP</td><td>Stratum 0 ref · 1 attached · +1 per hop · 16 unsync · <code>ntp master</code> default 8</td></tr>
+              <tr><td>NTP config</td><td><code>ntp server x</code> (client) · <code>ntp master n</code> · <code>ntp peer x</code></td></tr>
+              <tr><td>DHCP</td><td>DORA · T1 50% · T2 87.5% · default lease 1 day</td></tr>
+              <tr><td>DHCP config</td><td><code>ip dhcp excluded-address</code> · <code>ip dhcp pool</code> (network, default-router, dns-server) · <code>ip helper-address</code> (client side) · <code>ip address dhcp</code></td></tr>
+              <tr><td>DNS</td><td>A · AAAA · CNAME · MX · NS · PTR · <code>ip domain-lookup</code> · <code>ip name-server</code> · <code>ip host</code></td></tr>
+              <tr><td>SNMP</td><td>Manager · agent · MIB · OID · Get/Set/Trap/Inform · v2c community · v3 authPriv</td></tr>
+              <tr><td>Syslog levels</td><td>0 Emer · 1 Alert · 2 Crit · 3 Err · 4 Warn · 5 Notif · 6 Info · 7 Debug</td></tr>
+              <tr><td>Syslog rule</td><td>Level n sends 0…n</td></tr>
+              <tr><td>Destinations</td><td>console · monitor (+ <code>terminal monitor</code>) · buffered · host + trap</td></tr>
+              <tr><td>Verify</td><td><code>show ntp associations|status</code> · <code>show ip dhcp binding|pool</code> · <code>show logging</code></td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <p class="no-print"><button type="button" class="btn btn-sm" onclick="window.print()">🖨 Print this page</button></p>
+
+        <h2 id="self-check">Self-check</h2>
+        <ul data-render="selfcheck"></ul>
+
+        <h2 id="verify-items">Items to verify</h2>
+        <div class="box-verify"><ul data-render="verify"></ul></div>
+
+        <h2 id="connections">Connections</h2>
+        <div class="table-wrap"><table class="compare-table">
+          <thead><tr><th>Related</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><a href="../index.html#obj-1.5">1.5 TCP vs UDP</a></td><td>All five services use UDP</td></tr>
+            <tr><td><a href="../index.html#obj-1.10">1.10 Client OS IP settings</a></td><td><code>ipconfig</code>, <code>nslookup</code> and friends</td></tr>
+            <tr><td><a href="../index.html#obj-5.6">5.6 ACLs</a></td><td>Permit or block these ports</td></tr>
+            <tr><td><a href="../index.html#obj-5.7">5.7 DHCP snooping</a></td><td>Protects DHCP from rogue servers</td></tr>
+            <tr><td><a href="../index.html#obj-1.8">1.8 IPv6</a></td><td>SLAAC and DHCPv6 vs DHCPv4</td></tr>
+          </tbody>
+        </table></div>
+
+        <h2 id="practice-bank">External Practice Bank (licensed sources)</h2>
+        <p class="muted small">Your error log for questions you got wrong in Boson ExSim-Max, Cisco Press OCG practice tests, Cisco U or Jeremy's quizzes. Mistakes logged here are counted on the analytics page.</p>
+        <div data-render="practice-log" data-objectives="4.2 4.3 4.4 4.5 4.6"></div>
+
+        <h2 id="referenced-by">↩ Referenced by</h2>
+        <div data-render="referenced-by"></div>
+
+      </article>
+    </div>
+  </main>
+
+  <script src="../data/bundle.js"></script>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/note.js"></script>
+</body>
+</html>
